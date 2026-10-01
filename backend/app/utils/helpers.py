@@ -12,7 +12,7 @@ def build_detection_record(
     file_url: Optional[str] = None,
     storage_path: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Build the Firestore fields shared by all detection routes."""
+    """Build the detection fields shared by all detection routes."""
     from datetime import datetime, timezone
 
     return {

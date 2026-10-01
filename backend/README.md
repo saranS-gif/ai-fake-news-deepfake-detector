@@ -1,15 +1,16 @@
 # AI Fake News & Deepfake Detector Backend
 
-FastAPI integration layer between the frontend, Firebase Authentication, Cloud Firestore, Firebase Storage, and separately trained detection models. The model functions currently return `UNCERTAIN` with zero confidence; no AI model is included or trained here.
+FastAPI integration layer between the frontend, Firebase Authentication, Supabase PostgreSQL/Storage, and separately trained detection models. The model functions currently return `UNCERTAIN` with zero confidence; no AI model is included or trained here.
 
 ## Architecture
 
 ```text
-React frontend -> FastAPI routes -> Firebase services (Auth, Firestore, Storage)
-                              \-> model_service.py -> teammate's trained models
+React frontend -> FastAPI routes -> Firebase Admin (ID-token verification)
+                              ├-> Supabase (PostgreSQL + Storage)
+                              └-> model_service.py -> teammate's trained models
 ```
 
-All detection and history endpoints require a Firebase ID token in the `Authorization: Bearer <token>` header. The backend derives `user_id` from the verified token. Uploaded media is stored in Firebase Storage; Firestore contains metadata and the result, not the media bytes.
+All detection and history endpoints require a Firebase ID token in the `Authorization: Bearer <token>` header. The backend derives `user_id` from the verified token. Uploaded media is stored in Supabase Storage; PostgreSQL contains metadata and detection results, not the media bytes.
 
 ## Folder structure
 
@@ -30,6 +31,7 @@ backend/
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── firebase_service.py
+│   │   ├── supabase_service.py
 │   │   ├── storage_service.py
 │   │   └── model_service.py
 │   ├── models/
@@ -47,7 +49,7 @@ backend/
 └── README.md
 ```
 
-`main.py` configures FastAPI, CORS, health, and error responses. `api/` validates requests and coordinates services. `services/` contains Firebase, Storage, and model integration. `models/` defines Pydantic schemas. `utils/` contains media validation and shared record construction. `.env.example` documents configuration; `.gitignore` excludes local secrets and Python artifacts.
+`main.py` configures FastAPI, CORS, health, and error responses. `api/` validates requests and coordinates services. `services/` contains Firebase authentication, Supabase persistence/storage, and model integration. `models/` defines Pydantic schemas. `utils/` contains media validation and shared record construction. `.env.example` documents configuration; `.gitignore` excludes local secrets and Python artifacts.
 
 ## Install and run
 
@@ -67,23 +69,47 @@ On macOS/Linux, activate with `source .venv/bin/activate`. The API runs at `http
 
 ## Firebase setup
 
-1. Create a Firebase project and enable Authentication (the frontend should sign users in with Firebase Authentication).
-2. Create a Cloud Firestore database and a Firebase Storage bucket.
-3. In Firebase project settings, note the project ID and Storage bucket name.
-4. Create a service account key for local development. Keep the downloaded JSON out of source control and place it at `backend/firebase-key.json`.
-5. Set `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, and `GOOGLE_APPLICATION_CREDENTIALS=./firebase-key.json` in `backend/.env`. On deployed infrastructure, prefer Application Default Credentials or the platform's service identity instead of committing a key.
-6. Set `CORS_ORIGINS` to the exact frontend origins (comma-separated), and adjust `MAX_UPLOAD_SIZE_MB` if needed.
+1. Create a Firebase project and enable Authentication. The frontend signs users in with Firebase Authentication.
+2. Create a Supabase project and a public Storage bucket named `media` (or set `SUPABASE_STORAGE_BUCKET` to your bucket name). Detection responses return public media URLs.
+3. In Supabase project settings, copy the project URL and service-role key. Keep the service-role key secret and never expose it in frontend code.
+4. Create a Firebase service account key for local development. Keep it out of source control and place it at `backend/firebase-key.json`.
+5. Set `FIREBASE_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS=./firebase-key.json`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` in `backend/.env`. Use managed secrets in deployed environments.
+6. Create these PostgreSQL tables:
 
-The Firebase Admin SDK initializes lazily on the first authenticated/Firebase-backed request. The health endpoint and Swagger can run without Firebase credentials.
+```sql
+create table public.users (
+  id text primary key,
+  name text,
+  email text,
+  created_at timestamptz not null default now()
+);
 
-Firestore collection: `detection_results/{result_id}` contains `user_id`, `file_name`, `file_url`, `storage_path`, `detection_type`, `result`, `confidence`, `status`, and `created_at`. Text detections have null file fields. Uploaded object paths use `uploads/{user_id}/{images|videos|audio}/...`. A profile document with `name`, `email`, and `created_at` is created in `users/{user_id}` on the first successful token verification.
+create table public.detection_results (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null references public.users(id),
+  file_name text,
+  file_url text,
+  storage_path text,
+  detection_type text not null check (detection_type in ('image', 'video', 'audio', 'text')),
+  result text not null check (result in ('REAL', 'FAKE', 'AI_GENERATED', 'UNCERTAIN')),
+  confidence double precision not null check (confidence >= 0 and confidence <= 1),
+  status text not null,
+  created_at timestamptz not null default now()
+);
+
+create index detection_results_user_created_at_idx
+  on public.detection_results (user_id, created_at desc);
+```
+
+The backend uses the server-only service-role key. Set `CORS_ORIGINS` to the exact frontend origins (comma-separated), and adjust `MAX_UPLOAD_SIZE_MB` if needed. Firebase Admin initializes lazily; health and Swagger work without Firebase credentials.
+
+The `users` table is keyed by Firebase UID. The `detection_results` table stores each user's detection metadata and result. Text detections have null file fields. Media paths use `uploads/{user_id}/{images|videos|audio}/...` inside the configured Supabase bucket.
 
 ## API endpoints
 
 | Method | Endpoint | Authentication | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/health` | None | Health status |
-| POST | `/api/auth/verify` | ID token in JSON body | Verify a Firebase ID token |
 | POST | `/api/detect/image` | Bearer ID token | Upload and record image detection |
 | POST | `/api/detect/video` | Bearer ID token | Upload and record placeholder video detection |
 | POST | `/api/detect/audio` | Bearer ID token | Upload and record placeholder audio detection |
@@ -100,7 +126,6 @@ Health:
 ```http
 GET /api/health
 ```
-
 ```json
 {"status":"success","message":"AI Fake Detection Backend is running"}
 ```
@@ -109,7 +134,6 @@ Text detection (include the caller's Firebase ID token):
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/detect/text \
-  -H "Authorization: Bearer YOUR_FIREBASE_ID_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"text":"News content here"}'
 ```
@@ -117,9 +141,9 @@ curl -X POST http://127.0.0.1:8000/api/detect/text \
 ```json
 {
   "success": true,
-  "result_id": "abc123",
+The `users` table is keyed by the Firebase UID. The `detection_results` table contains `user_id`, `file_name`, `file_url`, `storage_path`, `detection_type`, `result`, `confidence`, `status`, and `created_at`. Text detections have null file fields. Uploaded object paths use `uploads/{user_id}/{images|videos|audio}/...` inside the configured bucket.
   "detection_type": "text",
-  "result": "UNCERTAIN",
+The response has the same fields, with `detection_type` set to `image` and `file_url` set to its Supabase Storage public URL. Invalid file types return HTTP 415, oversized files HTTP 413, invalid requests HTTP 422, and Firebase or Supabase failures HTTP 503, all with a JSON `success: false` error body.
   "confidence": 0.0,
   "file_url": null,
   "created_at": "2026-09-26T12:00:00Z"
@@ -134,7 +158,7 @@ curl -X POST http://127.0.0.1:8000/api/detect/image \
   -F "file=@./sample.jpg"
 ```
 
-The response has the same fields, with `detection_type` set to `image` and `file_url` set to its Firebase Storage download URL. Invalid file types return HTTP 415, oversized files HTTP 413, invalid requests HTTP 422, and Firebase failures HTTP 503, all with a JSON `success: false` error body.
+The response has the same fields, with `detection_type` set to `image` and `file_url` set to its Supabase Storage public URL. Invalid file types return HTTP 415, oversized files HTTP 413, invalid requests HTTP 422, and Firebase or Supabase failures HTTP 503, all with a JSON `success: false` error body.
 
 ## Model handoff
 

@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from app.api.auth_routes import get_current_user
 from app.config import MAX_UPLOAD_SIZE_BYTES
 from app.models.response_models import DetectionResponse
-from app.services.firebase_service import save_detection_result
 from app.services.model_service import predict_video
 from app.services.storage_service import upload_file
+from app.services.supabase_service import save_detection_result
 from app.utils.file_validation import validate_uploaded_file
 
 router = APIRouter(prefix="/api/detect", tags=["Detection"])

@@ -7,8 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.auth_routes import get_current_user
 from app.models.request_models import TextDetectionRequest
 from app.models.response_models import DetectionResponse
-from app.services.firebase_service import save_detection_result
 from app.services.model_service import predict_text
+from app.services.supabase_service import save_detection_result
 
 router = APIRouter(prefix="/api/detect", tags=["Detection"])
 

@@ -8,7 +8,8 @@ from firebase_admin import auth
 
 from app.models.request_models import TokenVerificationRequest
 from app.models.response_models import AuthResponse
-from app.services.firebase_service import initialize_firebase, save_user_profile
+from app.services.firebase_service import initialize_firebase
+from app.services.supabase_service import save_user_profile
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -44,4 +45,13 @@ async def verify_token(request: TokenVerificationRequest) -> AuthResponse:
         success=True,
         user_id=claims["uid"],
         email=claims.get("email"),
+    )
+
+
+@router.get("/verify", response_model=AuthResponse)
+async def verify_token_get(user: dict = Depends(get_current_user)) -> AuthResponse:
+    return AuthResponse(
+        success=True,
+        user_id=user["uid"],
+        email=user.get("email"),
     )

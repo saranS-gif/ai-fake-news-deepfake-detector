@@ -9,21 +9,35 @@ from firebase_admin.exceptions import FirebaseError
 from google.api_core.exceptions import GoogleAPICallError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import auth_routes, audio_routes, history_routes, image_routes, text_routes, video_routes
-from app.config import CORS_ORIGINS
-
-app = FastAPI(
-    title="AI Fake News & Deepfake Detector API",
-    description="Backend integration API for media and text detection.",
-    version="1.0.0",
+from app.api import (
+    auth_routes,
+    audio_routes,
+    history_routes,
+    image_routes,
+    text_routes,
+    video_routes,
 )
+
+from app.config import CORS_ORIGINS
+from app.services.supabase_service import SupabaseServiceError
+
+
+app = FastAPI()
+
+
+@app.get("/")
+def home():
+    return {
+        "message": "AI Fake News & Deepfake Detector Backend"
+    }
+
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(CORS_ORIGINS),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -33,7 +47,9 @@ async def http_exception_handler(
     exc: StarletteHTTPException,
 ) -> JSONResponse:
     del request
+
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
+
     return JSONResponse(
         status_code=exc.status_code,
         content={"success": False, "error": message},
@@ -47,6 +63,7 @@ async def validation_exception_handler(
     exc: RequestValidationError,
 ) -> JSONResponse:
     del request
+
     return JSONResponse(
         status_code=422,
         content={
@@ -58,11 +75,18 @@ async def validation_exception_handler(
 
 
 @app.exception_handler(FirebaseError)
-async def firebase_exception_handler(request: Request, exc: FirebaseError) -> JSONResponse:
+async def firebase_exception_handler(
+    request: Request,
+    exc: FirebaseError,
+) -> JSONResponse:
     del request, exc
+
     return JSONResponse(
         status_code=503,
-        content={"success": False, "error": "Firebase service is unavailable"},
+        content={
+            "success": False,
+            "error": "Firebase service is unavailable",
+        },
     )
 
 
@@ -72,18 +96,45 @@ async def google_api_exception_handler(
     exc: GoogleAPICallError,
 ) -> JSONResponse:
     del request, exc
+
     return JSONResponse(
         status_code=503,
-        content={"success": False, "error": "Firebase service is unavailable"},
+        content={
+            "success": False,
+            "error": "Firebase service is unavailable",
+        },
+    )
+
+
+@app.exception_handler(SupabaseServiceError)
+async def supabase_exception_handler(
+    request: Request,
+    exc: SupabaseServiceError,
+) -> JSONResponse:
+    del request, exc
+
+    return JSONResponse(
+        status_code=503,
+        content={
+            "success": False,
+            "error": "Supabase service is unavailable",
+        },
     )
 
 
 @app.exception_handler(Exception)
-async def internal_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def internal_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
     del request, exc
+
     return JSONResponse(
         status_code=500,
-        content={"success": False, "error": "Internal server error"},
+        content={
+            "success": False,
+            "error": "Internal server error",
+        },
     )
 
 
