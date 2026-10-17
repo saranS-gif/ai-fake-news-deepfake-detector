@@ -1,0 +1,29 @@
+# Environment variables
+.env
+.env.*
+.env.local
+!.env.example
+!**/.env.example
+
+# Firebase & Google Cloud Service Account credentials
+firebase-key.json
+firebase-service-account.json
+firebase-service-account.json.json
+*firebase-service-account*.json
+**/firebase-service-account*.json
+*service-account*.json
+**/firebase-key*.json
+*.bak
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+dist-ssr/

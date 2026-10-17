@@ -1,4 +1,10 @@
+from pathlib import Path
+import subprocess
+import sys
+import time
 import requests
+
+BACKEND_DIR = Path(__file__).resolve().parent
 
 # Firebase Web API key
 FIREBASE_API_KEY = "AIzaSyC7s9hkJcYNPV9tO312nTn_f4SASF1RCNM"
@@ -9,6 +15,29 @@ PASSWORD = "Thariq@123"
 
 # FastAPI endpoint
 FASTAPI_URL = "http://127.0.0.1:8000/api/auth/verify"
+HEALTH_URL = "http://127.0.0.1:8000/api/health"
+
+# Ensure FastAPI server is reachable; start it automatically if not running
+server_process = None
+try:
+    requests.get(HEALTH_URL, timeout=1)
+except requests.RequestException:
+    print("FastAPI server not detected on http://127.0.0.1:8000. Starting server...")
+    server_process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"],
+        cwd=str(BACKEND_DIR),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(12):
+        time.sleep(1)
+        try:
+            if requests.get(HEALTH_URL, timeout=1).status_code == 200:
+                print("FastAPI server started successfully.")
+                break
+        except requests.RequestException:
+            pass
+
 
 
 # --------------------------------------------------
@@ -81,3 +110,11 @@ print("FIREBASE -> FASTAPI TEST: SUCCESS")
 print("========================================")
 print("Firebase UID:", firebase_uid)
 print("FastAPI response:", fastapi_response.json())
+
+# Clean up spawned test server if started by this script
+if server_process is not None:
+    server_process.terminate()
+    try:
+        server_process.wait(timeout=2)
+    except Exception:
+        pass

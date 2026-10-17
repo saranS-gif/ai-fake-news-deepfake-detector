@@ -1,5 +1,18 @@
+# Environment files
 .env
+.env.*
+!.env.example
+
+# Firebase & GCP credentials
 firebase-key.json
+firebase-service-account.json
+firebase-service-account.json.json
+*firebase-service-account*.json
+**/firebase-service-account*.json
+*service-account*.json
+*.bak
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/
