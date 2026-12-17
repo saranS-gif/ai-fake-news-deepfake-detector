@@ -9,6 +9,7 @@ import { detectVideo } from "../services/detectionService";
 export default function VideoDetectionPage() {
   const [file, setFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
@@ -22,6 +23,7 @@ export default function VideoDetectionPage() {
     setFile(null);
     setError(null);
     setResult(null);
+    setUploadProgress(null);
   };
 
   const handleAnalyze = async () => {
@@ -31,16 +33,20 @@ export default function VideoDetectionPage() {
     }
 
     setAnalyzing(true);
+    setUploadProgress(0);
     setError(null);
     setResult(null);
 
     try {
-      const response = await detectVideo(file);
+      const response = await detectVideo(file, {
+        onUploadProgress: (percent) => setUploadProgress(percent),
+      });
       setResult(response);
     } catch (err) {
       setError(err.message || "Failed to analyze video. Please try again.");
     } finally {
       setAnalyzing(false);
+      setUploadProgress(null);
     }
   };
 
@@ -48,7 +54,13 @@ export default function VideoDetectionPage() {
     setFile(null);
     setResult(null);
     setError(null);
+    setUploadProgress(null);
   };
+
+  const progressMessage =
+    uploadProgress !== null && uploadProgress < 100
+      ? `Uploading video (${uploadProgress}%)...`
+      : "Extracting video frames & evaluating temporal neural consistency...";
 
   return (
     <div className="app-shell-layout">
@@ -60,7 +72,7 @@ export default function VideoDetectionPage() {
               <span className="page-eyebrow">Temporal Forensics</span>
               <h1 className="page-title">Deepfake Video Detection</h1>
               <p className="page-subtitle">
-                Inspect video recordings (.mp4, .mov, .avi, .mkv) for facial warps, lip synchronization mismatches, and inter-frame artifacts.
+                Inspect video recordings (.mp4, .mov, .webm) for facial warps, lip synchronization mismatches, and inter-frame artifacts.
               </p>
             </div>
           </div>
@@ -77,7 +89,7 @@ export default function VideoDetectionPage() {
             <div className="analysis-panel card">
               <FileUpload
                 type="video"
-                accept=".mp4,.mov,.avi,.mkv,.webm"
+                accept=".mp4,.mov,.webm"
                 selectedFile={file}
                 onFileSelect={handleFileSelect}
                 onFileRemove={handleFileRemove}
@@ -106,10 +118,7 @@ export default function VideoDetectionPage() {
 
               {analyzing && (
                 <div className="analysis-progress-card">
-                  <LoadingSpinner
-                    message="Extracting video frames & evaluating temporal neural consistency..."
-                    size="md"
-                  />
+                  <LoadingSpinner message={progressMessage} size="md" />
                 </div>
               )}
             </div>

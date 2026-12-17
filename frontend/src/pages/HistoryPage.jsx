@@ -38,28 +38,34 @@ export default function HistoryPage() {
     loadHistory();
   }, [loadHistory]);
 
-  // Handle URL param selection for direct detail viewing
+  // Fetch individual result from GET /api/result/{result_id} whenever selectedParamId changes
   useEffect(() => {
-    if (selectedParamId) {
-      // Find in current history list first
-      const found = history.find((h) => h.result_id === selectedParamId);
-      if (found) {
-        setSelectedResult(found);
-      } else {
-        // Otherwise fetch single result directly
-        setLoadingDetails(true);
-        getResult(selectedParamId)
-          .then((res) => setSelectedResult(res))
-          .catch((err) => {
-            console.error("Failed to load result:", err);
-            setError(err.message || "Result not found");
-          })
-          .finally(() => setLoadingDetails(false));
-      }
-    } else {
+    if (!selectedParamId) {
       setSelectedResult(null);
+      setLoadingDetails(false);
+      return;
     }
-  }, [selectedParamId, history]);
+
+    let isActive = true;
+    setLoadingDetails(true);
+    getResult(selectedParamId)
+      .then((res) => {
+        if (isActive) setSelectedResult(res);
+      })
+      .catch((err) => {
+        if (!isActive) return;
+        console.error("Failed to load result:", err);
+        setSelectedResult(null);
+        setError(err.message || "Result not found");
+      })
+      .finally(() => {
+        if (isActive) setLoadingDetails(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [selectedParamId]);
 
   const handleSelectResult = (item) => {
     setSelectedResult(item);
@@ -73,6 +79,9 @@ export default function HistoryPage() {
 
   const filteredHistory = history.filter((item) => {
     if (activeFilter === "all") return true;
+    if (activeFilter === "text") {
+      return item.detection_type === "text" || item.detection_type === "news";
+    }
     return item.detection_type === activeFilter;
   });
 
@@ -177,7 +186,12 @@ export default function HistoryPage() {
                             </span>
                           </td>
                           <td className="cell-truncate" title={item.file_name || "Text analysis"}>
-                            {item.file_name || (item.detection_type === "text" ? "Direct Text" : "Uploaded File")}
+                            {item.file_name ||
+                              (item.detection_type === "news"
+                                ? "News Article"
+                                : item.detection_type === "text"
+                                ? "Direct Text"
+                                : "Uploaded File")}
                           </td>
                           <td>
                             <span
@@ -222,7 +236,7 @@ export default function HistoryPage() {
               </div>
 
               {/* Detail Modal / Panel */}
-              {selectedResult && (
+              {(selectedParamId || selectedResult) && (
                 <div className="history-detail-overlay">
                   <div className="history-detail-modal">
                     <div className="modal-top-bar">
@@ -239,10 +253,12 @@ export default function HistoryPage() {
                     {loadingDetails ? (
                       <LoadingSpinner message="Fetching result details..." />
                     ) : (
-                      <ResultCard
-                        resultData={selectedResult}
-                        fileName={selectedResult.file_name}
-                      />
+                      selectedResult && (
+                        <ResultCard
+                          resultData={selectedResult}
+                          fileName={selectedResult.file_name}
+                        />
+                      )
                     )}
                   </div>
                 </div>

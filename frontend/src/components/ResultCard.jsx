@@ -7,18 +7,27 @@ export default function ResultCard({
 
   const {
     detection_type = "unknown",
-    result = "UNCERTAIN",
+    result: rawResult,
+    prediction,
     confidence = 0,
     status = "completed",
+    message,
     created_at,
     file_url,
     result_id,
   } = resultData;
 
+  const result = prediction || rawResult || "UNCERTAIN";
+  const isTextOrNews = detection_type === "text" || detection_type === "news";
+
   const displayFileName =
     resultData.file_name ||
     fileName ||
-    (detection_type === "text" ? "Direct Text Input" : "Uploaded File");
+    (detection_type === "news"
+      ? "News Article Input"
+      : isTextOrNews
+      ? "Direct Text Input"
+      : "Uploaded File");
 
   const formattedDate = created_at
     ? new Date(created_at).toLocaleString(undefined, {
@@ -82,7 +91,10 @@ export default function ResultCard({
               {result}
             </span>
           </div>
-          <p className="result-verdict-desc">{getResultDescription(result)}</p>
+          <p className="result-verdict-desc">
+            {message ? `${message}. ` : ""}
+            {getResultDescription(result)}
+          </p>
         </div>
 
         <div className="result-confidence-box">

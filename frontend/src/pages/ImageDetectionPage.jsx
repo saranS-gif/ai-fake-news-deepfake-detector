@@ -9,6 +9,7 @@ import { detectImage } from "../services/detectionService";
 export default function ImageDetectionPage() {
   const [file, setFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
@@ -22,6 +23,7 @@ export default function ImageDetectionPage() {
     setFile(null);
     setError(null);
     setResult(null);
+    setUploadProgress(null);
   };
 
   const handleAnalyze = async () => {
@@ -31,17 +33,20 @@ export default function ImageDetectionPage() {
     }
 
     setAnalyzing(true);
+    setUploadProgress(0);
     setError(null);
     setResult(null);
 
     try {
-      // Backend handles validation, storage, AI model, prediction, database
-      const response = await detectImage(file);
+      const response = await detectImage(file, {
+        onUploadProgress: (percent) => setUploadProgress(percent),
+      });
       setResult(response);
     } catch (err) {
       setError(err.message || "Failed to analyze image. Please try again.");
     } finally {
       setAnalyzing(false);
+      setUploadProgress(null);
     }
   };
 
@@ -49,7 +54,13 @@ export default function ImageDetectionPage() {
     setFile(null);
     setResult(null);
     setError(null);
+    setUploadProgress(null);
   };
+
+  const progressMessage =
+    uploadProgress !== null && uploadProgress < 100
+      ? `Uploading image (${uploadProgress}%)...`
+      : "Running Vision Transformer deepfake detection model...";
 
   return (
     <div className="app-shell-layout">
@@ -107,10 +118,7 @@ export default function ImageDetectionPage() {
 
               {analyzing && (
                 <div className="analysis-progress-card">
-                  <LoadingSpinner
-                    message="Sending image to FastAPI & running neural detection model..."
-                    size="md"
-                  />
+                  <LoadingSpinner message={progressMessage} size="md" />
                 </div>
               )}
             </div>

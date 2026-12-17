@@ -99,7 +99,7 @@ export default function Navbar() {
                       onClick={() => setDetectDropdownOpen(false)}
                     >
                       <span className="dropdown-item-title">Video Detection</span>
-                      <span className="dropdown-item-sub">MP4, MOV, AVI</span>
+                      <span className="dropdown-item-sub">MP4, MOV, WebM</span>
                     </Link>
                     <Link
                       to="/detect/audio"
@@ -107,7 +107,7 @@ export default function Navbar() {
                       onClick={() => setDetectDropdownOpen(false)}
                     >
                       <span className="dropdown-item-title">Audio Detection</span>
-                      <span className="dropdown-item-sub">MP3, WAV, M4A</span>
+                      <span className="dropdown-item-sub">MP3, WAV, M4A, OGG</span>
                     </Link>
                     <Link
                       to="/detect/text"

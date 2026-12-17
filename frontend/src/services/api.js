@@ -4,7 +4,7 @@ import { API_BASE_URL } from "../utils/constants";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 60000,
+  timeout: 120000,
 });
 
 api.interceptors.request.use(
@@ -20,6 +20,13 @@ api.interceptors.request.use(
     } catch {
       // Proceed without token if retrieval fails
     }
+
+    // Never manually override Content-Type for FormData so the browser supplies the boundary
+    if (config.data instanceof FormData && config.headers) {
+      delete config.headers["Content-Type"];
+      delete config.headers["content-type"];
+    }
+
     return config;
   },
   (error) => Promise.reject(error)
@@ -42,14 +49,16 @@ api.interceptors.response.use(
       const status = error.response.status;
       const data = error.response.data;
 
-      if (data && typeof data.error === "string") {
+      if (status === 422 && Array.isArray(data?.details) && data.details[0]?.msg) {
+        friendlyMessage = data.details[0].msg;
+      } else if (data && typeof data.error === "string") {
         friendlyMessage = data.error;
       } else if (data && typeof data.detail === "string") {
         friendlyMessage = data.detail;
       } else {
         switch (status) {
           case 400:
-            friendlyMessage = "Bad request. Please check your submission.";
+            friendlyMessage = "Bad request. Please check your file or text submission.";
             break;
           case 401:
             friendlyMessage = "Authentication failed or session expired. Please sign in again.";
@@ -62,6 +71,9 @@ api.interceptors.response.use(
             break;
           case 413:
             friendlyMessage = "File is too large. Maximum allowed size is 100MB.";
+            break;
+          case 415:
+            friendlyMessage = "Unsupported file format or content type mismatch.";
             break;
           case 422:
             friendlyMessage = "Validation error. Please verify the submitted data.";
@@ -85,5 +97,20 @@ api.interceptors.response.use(
     return Promise.reject(cleanError);
   }
 );
+
+export async function apiGet(url, config = {}) {
+  const response = await api.get(url, config);
+  return response.data;
+}
+
+export async function apiPost(url, data, config = {}) {
+  const response = await api.post(url, data, config);
+  return response.data;
+}
+
+export async function apiPostFormData(url, formData, config = {}) {
+  const response = await api.post(url, formData, config);
+  return response.data;
+}
 
 export default api;

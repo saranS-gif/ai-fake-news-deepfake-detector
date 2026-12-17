@@ -36,7 +36,9 @@ export default function DashboardPage() {
   const imageScans = history.filter((h) => h.detection_type === "image").length;
   const videoScans = history.filter((h) => h.detection_type === "video").length;
   const audioScans = history.filter((h) => h.detection_type === "audio").length;
-  const textScans = history.filter((h) => h.detection_type === "text").length;
+  const textScans = history.filter(
+    (h) => h.detection_type === "text" || h.detection_type === "news"
+  ).length;
   const recentScans = history.slice(0, 5);
 
   const userName = user?.displayName || user?.email?.split("@")[0] || "Investigator";
@@ -84,7 +86,7 @@ export default function DashboardPage() {
             <div className="stat-card">
               <span className="stat-label">Videos Verified</span>
               <span className="stat-value">{loading ? "-" : videoScans}</span>
-              <span className="stat-sub">MP4, MOV, AVI</span>
+              <span className="stat-sub">MP4, MOV, WebM</span>
             </div>
             <div className="stat-card">
               <span className="stat-label">Audio & Text Verified</span>
@@ -116,7 +118,7 @@ export default function DashboardPage() {
                 title="Video Detection"
                 description="Analyze frame temporal consistency, facial warping, and lip-sync anomalies."
                 to="/detect/video"
-                acceptedTypes=".MP4, .MOV, .AVI"
+                acceptedTypes=".MP4, .MOV, .WEBM"
                 badgeText="Motion"
                 icon={
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -130,7 +132,7 @@ export default function DashboardPage() {
                 title="Audio Detection"
                 description="Scan audio recordings for synthetic vocoder footprints and cloned voice markers."
                 to="/detect/audio"
-                acceptedTypes=".MP3, .WAV, .M4A"
+                acceptedTypes=".MP3, .WAV, .M4A, .OGG"
                 badgeText="Acoustic"
                 icon={
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -225,7 +227,12 @@ export default function DashboardPage() {
                             </span>
                           </td>
                           <td className="cell-truncate">
-                            {item.file_name || (item.detection_type === "text" ? "Direct Text" : "Uploaded File")}
+                            {item.file_name ||
+                              (item.detection_type === "news"
+                                ? "News Article"
+                                : item.detection_type === "text"
+                                ? "Direct Text"
+                                : "Uploaded File")}
                           </td>
                           <td>
                             <span

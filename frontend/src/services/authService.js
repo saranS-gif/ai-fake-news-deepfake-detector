@@ -5,7 +5,12 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth } from "../firebase";
-import api from "./api";
+import { apiPost } from "./api";
+
+export async function verifyBackendToken(idToken) {
+  if (!idToken) return null;
+  return await apiPost("/api/auth/verify", { id_token: idToken });
+}
 
 function formatFirebaseError(error) {
   if (!error) return "An unexpected error occurred.";
@@ -53,7 +58,7 @@ export async function registerUser(name, email, password) {
 
     // Notify FastAPI backend so it creates/updates the user profile in Supabase PostgreSQL
     try {
-      await api.post("/api/auth/verify", { id_token: token });
+      await verifyBackendToken(token);
     } catch (syncError) {
       console.warn("Backend user profile sync warning:", syncError.message);
       // Non-blocking for registration if backend is momentarily unreachable
@@ -72,6 +77,12 @@ export async function loginUser(email, password) {
       email.trim(),
       password
     );
+    try {
+      const token = await userCredential.user.getIdToken();
+      await verifyBackendToken(token);
+    } catch (syncError) {
+      console.warn("Backend auth verification warning:", syncError.message);
+    }
     return userCredential.user;
   } catch (error) {
     throw new Error(formatFirebaseError(error));

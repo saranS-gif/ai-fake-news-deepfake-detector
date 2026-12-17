@@ -1,5 +1,7 @@
 """FastAPI application entry point."""
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -10,19 +12,27 @@ from google.api_core.exceptions import GoogleAPICallError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import (
-    auth_routes,
     audio_routes,
+    auth_routes,
     history_routes,
     image_routes,
     text_routes,
     video_routes,
 )
-
 from app.config import CORS_ORIGINS
+from app.services.model_service import get_model_status, load_all_models
 from app.services.supabase_service import SupabaseServiceError
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Load all four trained ML models once at server startup."""
+    del app
+    load_all_models()
+    yield
+
+
+app = FastAPI(title="AI Fake News & Deepfake Detector API", lifespan=lifespan)
 
 
 @app.get("/")
@@ -139,10 +149,12 @@ async def internal_exception_handler(
 
 
 @app.get("/api/health", tags=["Health"])
-async def health_check() -> dict[str, str]:
+async def health_check() -> dict:
+    status = get_model_status()
     return {
         "status": "success",
         "message": "AI Fake Detection Backend is running",
+        "models_loaded": {name: bool(info["loaded"]) for name, info in status.items()},
     }
 
 

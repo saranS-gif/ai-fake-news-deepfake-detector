@@ -48,6 +48,12 @@ function validateFile(file, allowedList, typeName) {
       error: `Invalid file type "${ext}". Allowed types: ${allowedList.join(", ")}`,
     };
   }
+  if (file.size === 0) {
+    return {
+      isValid: false,
+      error: `Selected ${typeName} file is empty (0 bytes).`,
+    };
+  }
   if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
       isValid: false,
@@ -75,6 +81,30 @@ export function validateText(text) {
   }
   if (text.trim().length < 10) {
     return { isValid: false, error: "Please enter at least 10 characters for meaningful analysis." };
+  }
+  if (text.trim().length > 100000) {
+    return { isValid: false, error: "Text exceeds maximum length of 100,000 characters." };
+  }
+  return { isValid: true, error: null };
+}
+
+export function validateNewsInput({ title = "", content = "", text = "" }) {
+  const cleanTitle = typeof title === "string" ? title.trim() : "";
+  const cleanContent = typeof content === "string" ? content.trim() : "";
+  const cleanText = typeof text === "string" ? text.trim() : "";
+  const combined = [cleanTitle, cleanContent, cleanText].filter(Boolean).join(" ").trim();
+
+  if (!combined) {
+    return { isValid: false, error: "Please enter a news title or article content." };
+  }
+  if (cleanTitle.length > 2000) {
+    return { isValid: false, error: "News title exceeds maximum length of 2,000 characters." };
+  }
+  if (combined.length < 10) {
+    return { isValid: false, error: "Please enter at least 10 characters for meaningful analysis." };
+  }
+  if (combined.length > 100000) {
+    return { isValid: false, error: "Combined news text exceeds maximum length of 100,000 characters." };
   }
   return { isValid: true, error: null };
 }

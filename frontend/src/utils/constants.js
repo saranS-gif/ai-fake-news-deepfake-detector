@@ -5,6 +5,7 @@ export const DETECTION_TYPES = {
   VIDEO: "video",
   AUDIO: "audio",
   TEXT: "text",
+  NEWS: "news",
 };
 
 export const RESULT_TYPES = {
@@ -22,7 +23,7 @@ export const STATUS_TYPES = {
 
 export const ALLOWED_EXTENSIONS = {
   IMAGE: [".jpg", ".jpeg", ".png", ".webp"],
-  VIDEO: [".mp4", ".mov", ".avi", ".mkv", ".webm"],
+  VIDEO: [".mp4", ".mov", ".webm"],
   AUDIO: [".mp3", ".wav", ".m4a", ".ogg"],
 };
 

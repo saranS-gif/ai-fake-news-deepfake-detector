@@ -199,7 +199,7 @@ export default function LandingPage() {
               <p className="modality-desc">
                 Detects inter-frame jitter, unnatural eye blinking rates, and temporal warp anomalies.
               </p>
-              <div className="modality-badge">MP4 &bull; MOV &bull; AVI</div>
+              <div className="modality-badge">MP4 &bull; MOV &bull; WebM</div>
             </div>
 
             <div className="modality-card">
@@ -215,7 +215,7 @@ export default function LandingPage() {
               <p className="modality-desc">
                 Examines spectral acoustic continuity and robotic vocoder phase fingerprints.
               </p>
-              <div className="modality-badge">MP3 &bull; WAV &bull; M4A</div>
+              <div className="modality-badge">MP3 &bull; WAV &bull; M4A &bull; OGG</div>
             </div>
 
             <div className="modality-card">

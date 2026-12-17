@@ -9,6 +9,7 @@ import { detectAudio } from "../services/detectionService";
 export default function AudioDetectionPage() {
   const [file, setFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
 
@@ -22,6 +23,7 @@ export default function AudioDetectionPage() {
     setFile(null);
     setError(null);
     setResult(null);
+    setUploadProgress(null);
   };
 
   const handleAnalyze = async () => {
@@ -31,16 +33,20 @@ export default function AudioDetectionPage() {
     }
 
     setAnalyzing(true);
+    setUploadProgress(0);
     setError(null);
     setResult(null);
 
     try {
-      const response = await detectAudio(file);
+      const response = await detectAudio(file, {
+        onUploadProgress: (percent) => setUploadProgress(percent),
+      });
       setResult(response);
     } catch (err) {
       setError(err.message || "Failed to analyze audio. Please try again.");
     } finally {
       setAnalyzing(false);
+      setUploadProgress(null);
     }
   };
 
@@ -48,7 +54,13 @@ export default function AudioDetectionPage() {
     setFile(null);
     setResult(null);
     setError(null);
+    setUploadProgress(null);
   };
+
+  const progressMessage =
+    uploadProgress !== null && uploadProgress < 100
+      ? `Uploading audio (${uploadProgress}%)...`
+      : "Analyzing waveform & neural voice characteristics...";
 
   return (
     <div className="app-shell-layout">
@@ -60,7 +72,7 @@ export default function AudioDetectionPage() {
               <span className="page-eyebrow">Acoustic Forensics</span>
               <h1 className="page-title">Synthetic Audio & Voice Clone Detection</h1>
               <p className="page-subtitle">
-                Analyze speech and audio (.mp3, .wav, .m4a) for artificial vocoder synthesis and neural voice cloning signatures.
+                Analyze speech and audio (.mp3, .wav, .m4a, .ogg) for artificial vocoder synthesis and neural voice cloning signatures.
               </p>
             </div>
           </div>
@@ -106,10 +118,7 @@ export default function AudioDetectionPage() {
 
               {analyzing && (
                 <div className="analysis-progress-card">
-                  <LoadingSpinner
-                    message="Analyzing spectrogram frequencies & neural voice characteristics..."
-                    size="md"
-                  />
+                  <LoadingSpinner message={progressMessage} size="md" />
                 </div>
               )}
             </div>

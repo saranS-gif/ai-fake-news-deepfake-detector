@@ -16,6 +16,7 @@ class SupabaseServiceError(RuntimeError):
 
 _client: Optional[Client] = None
 _client_lock = Lock()
+_use_core_columns_only = False
 
 
 def _get_client() -> Client:
@@ -97,18 +98,22 @@ def save_detection_result(result: dict[str, Any]) -> dict[str, Any]:
         payload["firebase_uid"] = payload.pop("user_id")
 
     def _do_insert():
+        global _use_core_columns_only
+        core_payload = {
+            "firebase_uid": payload.get("firebase_uid"),
+            "detection_type": payload.get("detection_type"),
+            "result": payload.get("result"),
+            "confidence": payload.get("confidence"),
+            "status": payload.get("status", "completed"),
+            "created_at": payload.get("created_at"),
+        }
+        if _use_core_columns_only:
+            return _get_client().table("detection_results").insert(core_payload).execute()
         try:
             return _get_client().table("detection_results").insert(payload).execute()
         except Exception:
-            # Fallback to core columns accepted by schema
-            core_payload = {
-                "firebase_uid": payload.get("firebase_uid"),
-                "detection_type": payload.get("detection_type"),
-                "result": payload.get("result"),
-                "confidence": payload.get("confidence"),
-                "status": payload.get("status", "completed"),
-                "created_at": payload.get("created_at"),
-            }
+            # Fallback to core columns accepted by live schema and remember to avoid double-inserts
+            _use_core_columns_only = True
             return _get_client().table("detection_results").insert(core_payload).execute()
 
     response = _run(_do_insert)

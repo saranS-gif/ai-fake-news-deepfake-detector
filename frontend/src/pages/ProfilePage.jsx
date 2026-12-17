@@ -21,8 +21,15 @@ export default function ProfilePage() {
     async function checkStatus() {
       try {
         const health = await checkBackendHealth();
-        setBackendStatus(health.message || "Online");
-      } catch (err) {
+        const loadedMap = health?.models_loaded;
+        if (loadedMap && typeof loadedMap === "object") {
+          const total = Object.keys(loadedMap).length;
+          const ready = Object.values(loadedMap).filter(Boolean).length;
+          setBackendStatus(`${health.message || "Online"} (${ready}/${total} models loaded)`);
+        } else {
+          setBackendStatus(health.message || "Online");
+        }
+      } catch {
         setBackendStatus("Backend unreachable");
       }
     }

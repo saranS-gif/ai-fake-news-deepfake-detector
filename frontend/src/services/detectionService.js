@@ -1,64 +1,86 @@
-import api from "./api";
+import { apiGet, apiPost, apiPostFormData } from "./api";
+
+function buildProgressConfig(onUploadProgress) {
+  if (typeof onUploadProgress !== "function") {
+    return {};
+  }
+  return {
+    onUploadProgress: (progressEvent) => {
+      if (!progressEvent.total) return;
+      const percent = Math.min(100, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+      onUploadProgress(percent);
+    },
+  };
+}
 
 /**
  * Uploads an image to FastAPI for fake/deepfake detection.
  * @param {File} file
+ * @param {{ onUploadProgress?: (percent: number) => void }} [options]
  * @returns {Promise<Object>} DetectionResponse
  */
-export async function detectImage(file) {
+export async function detectImage(file, options = {}) {
   const formData = new FormData();
   formData.append("file", file);
-
-  const response = await api.post("/api/detect/image", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-  return response.data;
+  return await apiPostFormData(
+    "/api/detect/image",
+    formData,
+    buildProgressConfig(options.onUploadProgress)
+  );
 }
 
 /**
  * Uploads a video to FastAPI for deepfake detection.
  * @param {File} file
+ * @param {{ onUploadProgress?: (percent: number) => void }} [options]
  * @returns {Promise<Object>} DetectionResponse
  */
-export async function detectVideo(file) {
+export async function detectVideo(file, options = {}) {
   const formData = new FormData();
   formData.append("file", file);
-
-  const response = await api.post("/api/detect/video", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-  return response.data;
+  return await apiPostFormData(
+    "/api/detect/video",
+    formData,
+    buildProgressConfig(options.onUploadProgress)
+  );
 }
 
 /**
  * Uploads an audio file to FastAPI for AI-voice detection.
  * @param {File} file
+ * @param {{ onUploadProgress?: (percent: number) => void }} [options]
  * @returns {Promise<Object>} DetectionResponse
  */
-export async function detectAudio(file) {
+export async function detectAudio(file, options = {}) {
   const formData = new FormData();
   formData.append("file", file);
-
-  const response = await api.post("/api/detect/audio", formData, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-  return response.data;
+  return await apiPostFormData(
+    "/api/detect/audio",
+    formData,
+    buildProgressConfig(options.onUploadProgress)
+  );
 }
 
 /**
- * Sends text to FastAPI for fake news detection.
+ * Sends news title and/or article content to FastAPI for fake news detection.
+ * @param {{ title?: string, content?: string, text?: string }} payload
+ * @returns {Promise<Object>} DetectionResponse
+ */
+export async function detectNews({ title, content, text } = {}) {
+  return await apiPost("/api/detect/news", {
+    title: title?.trim() || null,
+    content: content?.trim() || null,
+    text: text?.trim() || null,
+  });
+}
+
+/**
+ * Sends raw text to FastAPI for fake news detection.
  * @param {string} text
  * @returns {Promise<Object>} DetectionResponse
  */
 export async function detectText(text) {
-  const response = await api.post("/api/detect/text", { text });
-  return response.data;
+  return await apiPost("/api/detect/text", { text });
 }
 
 /**
@@ -67,8 +89,8 @@ export async function detectText(text) {
  * @returns {Promise<Array>} List of detection records
  */
 export async function getHistory(firebaseUid) {
-  const response = await api.get(`/api/history/${firebaseUid}`);
-  return response.data?.results || [];
+  const data = await apiGet(`/api/history/${encodeURIComponent(firebaseUid)}`);
+  return data?.results || [];
 }
 
 /**
@@ -77,15 +99,13 @@ export async function getHistory(firebaseUid) {
  * @returns {Promise<Object>} DetectionResponse
  */
 export async function getResult(resultId) {
-  const response = await api.get(`/api/result/${resultId}`);
-  return response.data;
+  return await apiGet(`/api/result/${encodeURIComponent(resultId)}`);
 }
 
 /**
- * Checks FastAPI backend health.
+ * Checks FastAPI backend health and loaded models status.
  * @returns {Promise<Object>}
  */
 export async function checkBackendHealth() {
-  const response = await api.get("/api/health");
-  return response.data;
+  return await apiGet("/api/health");
 }
