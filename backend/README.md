@@ -74,8 +74,8 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 1. Create a Firebase project and enable Authentication. If using Firestore history sync (`detection_history` collection), also enable the **Cloud Firestore API** in Google Cloud Console for your Firebase project.
 2. Create a Supabase project and a Storage bucket matching `SUPABASE_STORAGE_BUCKET` in `backend/.env`.
-3. Place your Firebase service account JSON at `backend/firebase-service-account.json` (or `backend/firebase-key.json`) and keep it out of source control.
-4. Set `FIREBASE_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_STORAGE_BUCKET` in `backend/.env`.
+3. Place your Firebase service account JSON at `backend/firebase-service-account.json` (local dev) or set `FIREBASE_SERVICE_ACCOUNT_JSON` / Render Secret File `GOOGLE_APPLICATION_CREDENTIALS` in production (never commit credentials to Git).
+4. Set `FIREBASE_PROJECT_ID`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `CORS_ORIGINS`, and (for Render) `ML_MODELS_DIR`, `MODEL_STORAGE_PROVIDER`, `HF_MODEL_REPO_ID`, and `HF_TOKEN`. See `backend/.env.example` and the root `README.md` for full Render deployment instructions.
 5. Create these PostgreSQL tables in Supabase:
 
 ```sql

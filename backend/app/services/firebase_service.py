@@ -1,6 +1,7 @@
 """Firebase Admin initialization and REST-based Firestore detection history persistence."""
 
 from datetime import datetime, timezone
+import json
 import logging
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ import firebase_admin
 from firebase_admin import credentials
 from google.auth.transport.requests import AuthorizedSession
 
-from app.config import FIREBASE_PROJECT_ID
+from app.config import FIREBASE_PROJECT_ID, FIREBASE_SERVICE_ACCOUNT_JSON
 
 logger = logging.getLogger(__name__)
 
@@ -39,15 +40,25 @@ def initialize_firebase() -> firebase_admin.App:
             if FIREBASE_PROJECT_ID:
                 options["projectId"] = FIREBASE_PROJECT_ID
 
-            credential_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-            if credential_path and os.path.exists(credential_path):
-                credential = credentials.Certificate(credential_path)
-            elif DEFAULT_SERVICE_ACCOUNT.exists():
-                credential = credentials.Certificate(str(DEFAULT_SERVICE_ACCOUNT))
-            elif ALTERNATIVE_KEY_FILE.exists():
-                credential = credentials.Certificate(str(ALTERNATIVE_KEY_FILE))
+            if FIREBASE_SERVICE_ACCOUNT_JSON:
+                try:
+                    service_account_info = json.loads(FIREBASE_SERVICE_ACCOUNT_JSON)
+                    private_key = service_account_info.get("private_key")
+                    if isinstance(private_key, str) and "\\n" in private_key:
+                        service_account_info["private_key"] = private_key.replace("\\n", "\n")
+                    credential = credentials.Certificate(service_account_info)
+                except Exception as exc:
+                    raise RuntimeError("Invalid FIREBASE_SERVICE_ACCOUNT_JSON configuration") from exc
             else:
-                credential = None
+                credential_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+                if credential_path and os.path.exists(credential_path):
+                    credential = credentials.Certificate(credential_path)
+                elif DEFAULT_SERVICE_ACCOUNT.exists():
+                    credential = credentials.Certificate(str(DEFAULT_SERVICE_ACCOUNT))
+                elif ALTERNATIVE_KEY_FILE.exists():
+                    credential = credentials.Certificate(str(ALTERNATIVE_KEY_FILE))
+                else:
+                    credential = None
             return firebase_admin.initialize_app(credential, options or None)
 
 

@@ -34,10 +34,10 @@ from transformers import (
     Wav2Vec2Model,
 )
 
-logger = logging.getLogger(__name__)
+from app.config import ML_MODELS_DIR
+from app.services.model_storage import ensure_models_available
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-ML_MODELS_DIR = PROJECT_ROOT / "ml_training" / "models"
+logger = logging.getLogger(__name__)
 
 NEWS_MODEL_PATH = ML_MODELS_DIR / "news_model" / "tfidf_logreg_pipeline.pkl"
 NEWS_CONFIG_PATH = ML_MODELS_DIR / "news_model" / "model_config.json"
@@ -229,7 +229,11 @@ def _load_video_model() -> dict[str, Any]:
 
 
 def load_all_models() -> dict[str, bool]:
-    """Preload all four trained models once during FastAPI application startup."""
+    """Ensure model artifacts exist in ML_MODELS_DIR and preload all four trained models once at startup."""
+    sync_result = ensure_models_available(ML_MODELS_DIR)
+    if sync_result.get("error"):
+        logger.error("Model storage sync reported an error: %s", sync_result["error"])
+
     loaders = {
         "news": _load_news_model,
         "image": _load_image_model,

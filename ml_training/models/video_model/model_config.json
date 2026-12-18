@@ -1,0 +1,13 @@
+{
+  "frame_count": 10,
+  "frame_size": 128,
+  "preprocessing": "rgb_xception_preprocess_input",
+  "id2label": {
+    "0": "REAL",
+    "1": "FAKE"
+  },
+  "label2id": {
+    "REAL": 0,
+    "FAKE": 1
+  }
+}

@@ -1,9 +1,9 @@
+import json
 import os
 from pathlib import Path
 
 import firebase_admin
-from firebase_admin import credentials, auth
-
+from firebase_admin import auth, credentials
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SERVICE_ACCOUNT_FILE = BASE_DIR / "firebase-service-account.json"
@@ -12,8 +12,14 @@ KEY_FILE = BASE_DIR / "firebase-key.json"
 try:
     firebase_admin.get_app()
 except ValueError:
+    service_account_json = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
     credential_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-    if credential_path and os.path.exists(credential_path):
+    if service_account_json:
+        info = json.loads(service_account_json)
+        if isinstance(info.get("private_key"), str) and "\\n" in info["private_key"]:
+            info["private_key"] = info["private_key"].replace("\\n", "\n")
+        cred = credentials.Certificate(info)
+    elif credential_path and os.path.exists(credential_path):
         cred = credentials.Certificate(credential_path)
     elif SERVICE_ACCOUNT_FILE.exists():
         cred = credentials.Certificate(str(SERVICE_ACCOUNT_FILE))

@@ -34,16 +34,39 @@ api.interceptors.request.use(
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const originalConfig = error.config;
+
+    // If a cached Firebase ID token expired right before the request, force-refresh once and retry
+    if (
+      error.response?.status === 401 &&
+      originalConfig &&
+      !originalConfig._retriedWithFreshToken &&
+      auth.currentUser
+    ) {
+      originalConfig._retriedWithFreshToken = true;
+      try {
+        const freshToken = await auth.currentUser.getIdToken(true);
+        if (freshToken) {
+          originalConfig.headers = originalConfig.headers || {};
+          originalConfig.headers.Authorization = `Bearer ${freshToken}`;
+          return await api.request(originalConfig);
+        }
+      } catch {
+        // Fall through to standard 401 error message
+      }
+    }
+
     let friendlyMessage = "An unexpected error occurred. Please try again.";
 
     if (!error.response) {
-      if (error.code === "ECONNABORTED") {
+      if (!API_BASE_URL) {
+        friendlyMessage =
+          "Backend API URL is not configured. Set VITE_API_BASE_URL in your deployment environment.";
+      } else if (error.code === "ECONNABORTED") {
         friendlyMessage = "Request timed out. Please try again.";
       } else {
-        friendlyMessage =
-          "Backend service is unavailable. Please verify the FastAPI server is running on " +
-          API_BASE_URL;
+        friendlyMessage = `Backend service is unavailable (${API_BASE_URL}). Please try again shortly.`;
       }
     } else {
       const status = error.response.status;

@@ -1,0 +1,42 @@
+services:
+  - type: web
+    name: ai-fake-news-deepfake-backend
+    runtime: python
+    plan: standard
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 75
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: MAX_UPLOAD_SIZE_MB
+        value: "100"
+      - key: SUPABASE_STORAGE_BUCKET
+        value: uploads
+      - key: ML_MODELS_DIR
+        value: /opt/render/project/src/ml_training/models
+      - key: MODEL_STORAGE_PROVIDER
+        value: huggingface
+      - key: AUTO_DOWNLOAD_MODELS
+        value: "true"
+      - key: HF_MODEL_REVISION
+        value: main
+      - key: HF_MODEL_REPO_ID
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: CORS_ORIGIN_REGEX
+        value: "^https://.*\\.vercel\\.app$"
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

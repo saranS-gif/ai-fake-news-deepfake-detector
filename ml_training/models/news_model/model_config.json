@@ -1,0 +1,12 @@
+{
+  "id2label": {
+    "0": "REAL",
+    "1": "FAKE"
+  },
+  "label2id": {
+    "REAL": 0,
+    "FAKE": 1
+  },
+  "strip_datelines": true,
+  "transformer_backbone": null
+}

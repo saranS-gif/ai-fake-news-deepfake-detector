@@ -1,0 +1,26 @@
+========================================================================
+AI FAKE NEWS & DEEPFAKE DETECTOR - DATASET VERIFICATION REPORT
+Generated: 2026-12-10 22:08:12
+========================================================================
+
+1. IMAGE DATASET (Source: JamieWithofs/Deepfake-and-real-images | HF Public)
+   - Train: Real=1000, Fake=1000 (Total=2000)
+   - Validation: Real=300, Fake=300 (Total=600)
+   - Test: Real=300, Fake=300 (Total=600)
+   Formats: ['.jpg'] | Corrupt: 0 | Duplicates: 0 | Size: 52.44 MB
+
+2. VIDEO DATASET (Source: TonyStark03/deepfake | HF Public FF++ Subset)
+   - real=150, fake=150 (Total=300)
+   Formats: ['.mp4'] | Corrupt: 0 | Size: 85.34 MB
+
+3. AUDIO DATASET (Source: garystafford/deepfake-audio-detection | CC-BY-4.0)
+   - real=300, fake=300 (Total=600)
+   Formats: ['.wav'] | Sample rates: [16000, 44100] | Corrupt: 0 | Size: 288.28 MB
+
+4. NEWS DATASET (Source: genesisqu/fake-real-news | BSD License ISOT Mirror)
+   - Fake.csv: 23481 rows | Columns: ['title', 'text', 'subject', 'date'] | Null text: 0
+   - True.csv: 21417 rows | Columns: ['title', 'text', 'subject', 'date'] | Null text: 0
+   Total news records: 44898 | Size: 110.98 MB
+
+TOTAL VERIFIED DATASET SIZE: 537.04 MB (0.52 GB)
+STATUS: All 4 datasets downloaded, verified, balanced, and ready for training.

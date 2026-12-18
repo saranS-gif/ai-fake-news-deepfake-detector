@@ -1,0 +1,8 @@
+{
+  "backbone": "google/vit-base-patch16-224-in21k",
+  "image_size": 224,
+  "id2label": {
+    "0": "REAL",
+    "1": "FAKE"
+  }
+}

@@ -1,9 +1,10 @@
-# Environment variables
+# Environment variables (never commit real secrets)
 .env
 .env.*
 .env.local
 !.env.example
 !**/.env.example
+!**/.env*.example
 
 # Firebase & Google Cloud Service Account credentials
 firebase-key.json
@@ -27,3 +28,23 @@ venv/
 node_modules/
 dist/
 dist-ssr/
+
+# ML Datasets & Results
+ml_training/datasets/
+ml_training/results/
+
+# Large Trained ML Model Binaries (hosted in external model storage; keep small config JSONs)
+ml_training/models/**/*.safetensors
+ml_training/models/**/*.pt
+ml_training/models/**/*.pth
+ml_training/models/**/*.keras
+ml_training/models/**/*.h5
+ml_training/models/**/*.bin
+ml_training/models/**/*.pkl
+
+# Uploads, logs, & temporary scratch artifacts
+uploads/
+temp/
+*.log
+*.tmp
+tatus

@@ -1,6 +1,8 @@
 """FastAPI application entry point."""
 
 from contextlib import asynccontextmanager
+import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
@@ -19,16 +21,24 @@ from app.api import (
     text_routes,
     video_routes,
 )
-from app.config import CORS_ORIGINS
+from app.config import CORS_ORIGINS, CORS_ORIGIN_REGEX
 from app.services.model_service import get_model_status, load_all_models
 from app.services.supabase_service import SupabaseServiceError
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Load all four trained ML models once at server startup."""
     del app
-    load_all_models()
+    logger.info("Starting AI Fake News & Deepfake Detector API; loading ML models...")
+    loaded = load_all_models()
+    logger.info("Startup model loading status: %s", loaded)
     yield
 
 
@@ -45,6 +55,7 @@ def home():
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(CORS_ORIGINS),
+    allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -151,10 +162,12 @@ async def internal_exception_handler(
 @app.get("/api/health", tags=["Health"])
 async def health_check() -> dict:
     status = get_model_status()
+    models_loaded = {name: bool(info["loaded"]) for name, info in status.items()}
     return {
         "status": "success",
         "message": "AI Fake Detection Backend is running",
-        "models_loaded": {name: bool(info["loaded"]) for name, info in status.items()},
+        "models_loaded": models_loaded,
+        "all_models_ready": all(models_loaded.values()),
     }
 
 
