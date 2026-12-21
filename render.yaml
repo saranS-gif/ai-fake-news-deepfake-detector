@@ -2,6 +2,8 @@ services:
   - type: web
     name: ai-fake-news-deepfake-backend
     runtime: python
+    # NOTE: free plan (512 MB) only boots /api/health and News detection;
+    # Image (883 MB), Audio (1.64 GB), and Video (1.95 GB) require Standard (2 GB) or Pro (4 GB).
     plan: free
     rootDir: backend
     buildCommand: pip install --upgrade pip && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
@@ -10,6 +12,12 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.11"
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: ENABLE_API_DOCS
+        value: "false"
       - key: LOG_LEVEL
         value: INFO
       - key: MAX_UPLOAD_SIZE_MB
@@ -30,8 +38,9 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      # Optional tight regex for your own Vercel preview URLs only (leave unset or project-scoped; never use wildcard *)
       - key: CORS_ORIGIN_REGEX
-        value: "^https://.*\\.vercel\\.app$"
+        sync: false
       - key: FIREBASE_PROJECT_ID
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_JSON

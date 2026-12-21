@@ -1,3 +1,4 @@
+
 """FastAPI application entry point."""
 
 from contextlib import asynccontextmanager
@@ -21,28 +22,47 @@ from app.api import (
     text_routes,
     video_routes,
 )
-from app.config import CORS_ORIGINS, CORS_ORIGIN_REGEX
-from app.services.model_service import get_model_status, load_all_models
+from app.config import CORS_ORIGINS, CORS_ORIGIN_REGEX, DEBUG, ENABLE_API_DOCS
+from app.services.model_service import get_model_status
 from app.services.supabase_service import SupabaseServiceError
+
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO").upper(),
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
 )
+
 logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load all four trained ML models once at server startup."""
-    del app
-    logger.info("Starting AI Fake News & Deepfake Detector API; loading ML models...")
-    loaded = load_all_models()
-    logger.info("Startup model loading status: %s", loaded)
+    """Start FastAPI without preloading heavy ML models."""
+
+    logger.info(
+        "Starting AI Fake News & Deepfake Detector API (debug=%s, docs=%s)...",
+        DEBUG,
+        ENABLE_API_DOCS,
+    )
+    logger.info(
+        "ML models will be loaded on demand when prediction endpoints are called."
+    )
+
     yield
 
+    logger.info(
+        "Shutting down AI Fake News & Deepfake Detector API."
+    )
 
-app = FastAPI(title="AI Fake News & Deepfake Detector API", lifespan=lifespan)
+
+app = FastAPI(
+    title="AI Fake News & Deepfake Detector API",
+    debug=DEBUG,
+    docs_url="/docs" if ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_API_DOCS else None,
+    lifespan=lifespan,
+)
 
 
 @app.get("/")
@@ -69,11 +89,18 @@ async def http_exception_handler(
 ) -> JSONResponse:
     del request
 
-    message = exc.detail if isinstance(exc.detail, str) else "Request failed"
+    message = (
+        exc.detail
+        if isinstance(exc.detail, str)
+        else "Request failed"
+    )
 
     return JSONResponse(
         status_code=exc.status_code,
-        content={"success": False, "error": message},
+        content={
+            "success": False,
+            "error": message,
+        },
         headers=exc.headers,
     )
 
@@ -150,6 +177,8 @@ async def internal_exception_handler(
 ) -> JSONResponse:
     del request, exc
 
+    logger.exception("Unhandled application exception")
+
     return JSONResponse(
         status_code=500,
         content={
@@ -162,7 +191,12 @@ async def internal_exception_handler(
 @app.get("/api/health", tags=["Health"])
 async def health_check() -> dict:
     status = get_model_status()
-    models_loaded = {name: bool(info["loaded"]) for name, info in status.items()}
+
+    models_loaded = {
+        name: bool(info["loaded"])
+        for name, info in status.items()
+    }
+
     return {
         "status": "success",
         "message": "AI Fake Detection Backend is running",

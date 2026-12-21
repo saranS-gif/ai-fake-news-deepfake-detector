@@ -15,7 +15,16 @@ def _read_origins() -> tuple[str, ...]:
         "CORS_ORIGINS",
         "http://localhost:3000,http://localhost:5173",
     )
-    return tuple(origin.strip().rstrip("/") for origin in origins.split(",") if origin.strip())
+    return tuple(
+        origin.strip().rstrip("/")
+        for origin in origins.split(",")
+        if origin.strip() and origin.strip() != "*"
+    )
+
+
+def _clean_env(name: str, default: str = "") -> str:
+    raw = os.getenv(name, default)
+    return raw.strip().strip('"').strip("'")
 
 
 def _read_bool(name: str, default: bool) -> bool:
@@ -24,6 +33,10 @@ def _read_bool(name: str, default: bool) -> bool:
         return default
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
+
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
+DEBUG = _read_bool("DEBUG", ENVIRONMENT != "production")
+ENABLE_API_DOCS = _read_bool("ENABLE_API_DOCS", ENVIRONMENT != "production")
 
 FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID")
 FIREBASE_SERVICE_ACCOUNT_JSON = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip() or None
@@ -47,13 +60,15 @@ ML_MODELS_DIR = (
     else (BASE_DIR.parent / "ml_training" / "models")
 )
 
-MODEL_STORAGE_PROVIDER = os.getenv("MODEL_STORAGE_PROVIDER", "none").strip().lower()
-HF_MODEL_REPO_ID = os.getenv("HF_MODEL_REPO_ID", "").strip() or None
-HF_MODEL_REVISION = os.getenv("HF_MODEL_REVISION", "main").strip() or "main"
-HF_TOKEN = (os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN") or "").strip() or None
-SUPABASE_MODELS_BUCKET = os.getenv("SUPABASE_MODELS_BUCKET", "").strip() or None
-SUPABASE_MODELS_PREFIX = os.getenv("SUPABASE_MODELS_PREFIX", "").strip().strip("/")
+MODEL_STORAGE_PROVIDER = _clean_env("MODEL_STORAGE_PROVIDER", "none").lower()
+HF_MODEL_REPO_ID = _clean_env("HF_MODEL_REPO_ID") or None
+HF_MODEL_REVISION = _clean_env("HF_MODEL_REVISION", "main") or "main"
+HF_TOKEN = (_clean_env("HF_TOKEN") or _clean_env("HUGGING_FACE_HUB_TOKEN")) or None
+SUPABASE_MODELS_BUCKET = _clean_env("SUPABASE_MODELS_BUCKET") or None
+SUPABASE_MODELS_PREFIX = _clean_env("SUPABASE_MODELS_PREFIX").strip("/")
 AUTO_DOWNLOAD_MODELS = _read_bool("AUTO_DOWNLOAD_MODELS", True)
+MODEL_DOWNLOAD_MAX_RETRIES = max(1, int(os.getenv("MODEL_DOWNLOAD_MAX_RETRIES", "3")))
+MODEL_DOWNLOAD_RETRY_DELAY = max(0.0, float(os.getenv("MODEL_DOWNLOAD_RETRY_DELAY", "2.0")))
 
 ALLOWED_FILE_TYPES = {
     "image": {

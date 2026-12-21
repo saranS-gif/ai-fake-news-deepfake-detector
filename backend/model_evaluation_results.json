@@ -1,0 +1,162 @@
+{
+  "news_test": {
+    "num_samples": 5865,
+    "class_counts": {
+      "REAL": 3180,
+      "FAKE": 2685
+    },
+    "accuracy": 0.9831202046035805,
+    "precision": 0.9882930513595166,
+    "recall": 0.9746741154562384,
+    "f1_score": 0.9814363397712357,
+    "f1_macro": 0.982980167697092,
+    "confusion_matrix": [
+      [
+        3149,
+        31
+      ],
+      [
+        68,
+        2617
+      ]
+    ],
+    "labels": [
+      "REAL",
+      "FAKE"
+    ],
+    "false_positive_rate": 0.009748427672955974,
+    "false_negative_rate": 0.02532588454376164,
+    "confidence_min": 0.5019131817566574,
+    "confidence_mean": 0.9292900150314342,
+    "confidence_max": 0.999671391710017,
+    "eval_seconds": 16.06
+  },
+  "image_test": {
+    "num_samples": 600,
+    "class_counts": {
+      "REAL": 300,
+      "FAKE": 300
+    },
+    "accuracy": 0.6416666666666667,
+    "precision": 0.7514792899408284,
+    "recall": 0.42333333333333334,
+    "f1_score": 0.5415778251599147,
+    "f1_macro": 0.6237300890505456,
+    "confusion_matrix": [
+      [
+        258,
+        42
+      ],
+      [
+        173,
+        127
+      ]
+    ],
+    "labels": [
+      "REAL",
+      "FAKE"
+    ],
+    "false_positive_rate": 0.14,
+    "false_negative_rate": 0.5766666666666667,
+    "confidence_min": 0.5022994875907898,
+    "confidence_mean": 0.6835226461291313,
+    "confidence_max": 0.9497411847114563,
+    "eval_seconds": 151.84
+  },
+  "audio_test": {
+    "num_samples": 90,
+    "class_counts": {
+      "REAL": 45,
+      "FAKE": 45
+    },
+    "accuracy": 0.9666666666666667,
+    "precision": 0.9772727272727273,
+    "recall": 0.9555555555555556,
+    "f1_score": 0.9662921348314607,
+    "f1_macro": 0.9666625509322139,
+    "confusion_matrix": [
+      [
+        44,
+        1
+      ],
+      [
+        2,
+        43
+      ]
+    ],
+    "labels": [
+      "REAL",
+      "FAKE"
+    ],
+    "false_positive_rate": 0.022222222222222223,
+    "false_negative_rate": 0.044444444444444446,
+    "confidence_min": 0.8755080699920654,
+    "confidence_mean": 0.9136694762441847,
+    "confidence_max": 0.9225940704345703,
+    "eval_seconds": 40.2
+  },
+  "video_test": {
+    "num_samples": 44,
+    "class_counts": {
+      "REAL": 22,
+      "FAKE": 22
+    },
+    "accuracy": 0.5909090909090909,
+    "precision": 0.5769230769230769,
+    "recall": 0.6818181818181818,
+    "f1_score": 0.625,
+    "f1_macro": 0.5875,
+    "confusion_matrix": [
+      [
+        11,
+        11
+      ],
+      [
+        7,
+        15
+      ]
+    ],
+    "labels": [
+      "REAL",
+      "FAKE"
+    ],
+    "false_positive_rate": 0.5,
+    "false_negative_rate": 0.3181818181818182,
+    "confidence_min": 0.5023972988128662,
+    "confidence_mean": 0.591123799031431,
+    "confidence_max": 0.7219895124435425,
+    "eval_seconds": 125.18
+  },
+  "video_val_sample_000": {
+    "result": "FAKE",
+    "confidence": 0.5894590616226196,
+    "message": "Deepfake video detected"
+  },
+  "memory_profile_mb": {
+    "after_import_lazy": {
+      "working_set_mb": 481.82,
+      "peak_working_set_mb": 481.82,
+      "private_mb": 1466.81
+    },
+    "after_news": {
+      "working_set_mb": 519.27,
+      "peak_working_set_mb": 519.27,
+      "private_mb": 1503.07
+    },
+    "after_image": {
+      "working_set_mb": 880.94,
+      "peak_working_set_mb": 883.25,
+      "private_mb": 1848.61
+    },
+    "after_audio": {
+      "working_set_mb": 1630.99,
+      "peak_working_set_mb": 1638.55,
+      "private_mb": 2736.98
+    },
+    "after_video": {
+      "working_set_mb": 1901.48,
+      "peak_working_set_mb": 1953.16,
+      "private_mb": 3029.94
+    }
+  }
+}
