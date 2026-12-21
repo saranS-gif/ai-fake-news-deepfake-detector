@@ -22,8 +22,14 @@ from app.api import (
     text_routes,
     video_routes,
 )
-from app.config import CORS_ORIGINS, CORS_ORIGIN_REGEX, DEBUG, ENABLE_API_DOCS
-from app.services.model_service import get_model_status
+from app.config import (
+    CORS_ORIGINS,
+    CORS_ORIGIN_REGEX,
+    DEBUG,
+    ENABLE_API_DOCS,
+    PRELOAD_MODELS,
+)
+from app.services.model_service import get_model_status, preload_models
 from app.services.supabase_service import SupabaseServiceError
 
 
@@ -37,16 +43,21 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Start FastAPI without preloading heavy ML models."""
+    """Start FastAPI and optionally preload configured ML models."""
 
     logger.info(
         "Starting AI Fake News & Deepfake Detector API (debug=%s, docs=%s)...",
         DEBUG,
         ENABLE_API_DOCS,
     )
-    logger.info(
-        "ML models will be loaded on demand when prediction endpoints are called."
-    )
+    if PRELOAD_MODELS:
+        logger.info("Preloading configured startup models: %s", ", ".join(PRELOAD_MODELS))
+        preload_status = preload_models(PRELOAD_MODELS)
+        logger.info("Startup model preload results: %s", preload_status)
+    else:
+        logger.info(
+            "ML models will be loaded on demand when prediction endpoints are called."
+        )
 
     yield
 

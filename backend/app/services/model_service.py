@@ -38,22 +38,7 @@ os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 # Prevent Hugging Face transformers from eagerly importing TensorFlow (~400 MB) at startup
 os.environ.setdefault("USE_TF", "0")
 
-import cv2
-import librosa
 import numpy as np
-import soundfile as sf
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import torchaudio
-
-from PIL import Image, UnidentifiedImageError
-from transformers import (
-    ViTForImageClassification,
-    ViTImageProcessor,
-    Wav2Vec2Config,
-    Wav2Vec2Model,
-)
 
 from app.config import ML_MODELS_DIR
 from app.services.model_storage import ensure_model_available
@@ -64,6 +49,13 @@ def _get_tf():
     import tensorflow as tf
 
     return tf
+
+
+def _get_cv2():
+    """Import OpenCV lazily so News/Audio/Image requests avoid importing cv2."""
+    import cv2
+
+    return cv2
 
 
 logger = logging.getLogger(__name__)
@@ -166,81 +158,104 @@ class Prediction(TypedDict):
 
 
 # ---------------------------------------------------------------------------
-# Audio model architecture
+# Audio model architecture (lazy factory to avoid importing torch/transformers at startup)
 # ---------------------------------------------------------------------------
 
-class BinaryWav2Vec2Classifier(nn.Module):
-    """Wav2Vec2 encoder with attention pooling and binary classification."""
+_audio_classifier_cls: Optional[type[Any]] = None
 
-    def __init__(
-        self,
-        backbone_config: Wav2Vec2Config,
-        embedding_dim: int = 64,
-    ):
-        super().__init__()
 
-        self.backbone = Wav2Vec2Model(backbone_config)
+def _get_audio_classifier_cls() -> type[Any]:
+    """Lazily define BinaryWav2Vec2Classifier so startup skips torch/transformers."""
+    global _audio_classifier_cls
+    if _audio_classifier_cls is not None:
+        return _audio_classifier_cls
 
-        hidden = self.backbone.config.hidden_size
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+    from transformers import Wav2Vec2Config, Wav2Vec2Model
 
-        self.attention = nn.Sequential(
-            nn.Linear(hidden, 128),
-            nn.Tanh(),
-            nn.Linear(128, 1),
-        )
+    class BinaryWav2Vec2Classifier(nn.Module):
+        """Wav2Vec2 encoder with attention pooling and binary classification."""
 
-        self.projection = nn.Sequential(
-            nn.Linear(hidden, 256),
-            nn.ReLU(),
-            nn.Dropout(0.3),
-            nn.Linear(256, embedding_dim),
-        )
+        def __init__(
+            self,
+            backbone_config: Wav2Vec2Config,
+            embedding_dim: int = 64,
+        ):
+            super().__init__()
 
-        self.classifier = nn.Linear(embedding_dim, 2)
+            self.backbone = Wav2Vec2Model(backbone_config)
 
-    def forward(
-        self,
-        waveform: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
+            hidden = self.backbone.config.hidden_size
 
-        # Expected input: [batch, 1, samples] or [batch, samples]
-        if waveform.ndim == 3:
-            waveform = waveform.squeeze(1)
-
-        if waveform.ndim != 2:
-            raise ValueError(
-                f"Expected audio tensor with 2 dimensions, got {waveform.shape}"
+            self.attention = nn.Sequential(
+                nn.Linear(hidden, 128),
+                nn.Tanh(),
+                nn.Linear(128, 1),
             )
 
-        attention_mask = torch.ones(
-            waveform.shape,
-            dtype=torch.long,
-            device=waveform.device,
-        )
+            self.projection = nn.Sequential(
+                nn.Linear(hidden, 256),
+                nn.ReLU(),
+                nn.Dropout(0.3),
+                nn.Linear(256, embedding_dim),
+            )
 
-        features = self.backbone(
-            waveform,
-            attention_mask=attention_mask,
-        ).last_hidden_state
+            self.classifier = nn.Linear(embedding_dim, 2)
 
-        weights = torch.softmax(
-            self.attention(features),
-            dim=1,
-        )
+        def forward(
+            self,
+            waveform: torch.Tensor,
+        ) -> tuple[torch.Tensor, torch.Tensor]:
 
-        pooled = torch.sum(
-            features * weights,
-            dim=1,
-        )
+            # Expected input: [batch, 1, samples] or [batch, samples]
+            if waveform.ndim == 3:
+                waveform = waveform.squeeze(1)
 
-        embedding = F.normalize(
-            self.projection(pooled),
-            dim=1,
-        )
+            if waveform.ndim != 2:
+                raise ValueError(
+                    f"Expected audio tensor with 2 dimensions, got {waveform.shape}"
+                )
 
-        logits = self.classifier(embedding)
+            attention_mask = torch.ones(
+                waveform.shape,
+                dtype=torch.long,
+                device=waveform.device,
+            )
 
-        return logits, embedding
+            features = self.backbone(
+                waveform,
+                attention_mask=attention_mask,
+            ).last_hidden_state
+
+            weights = torch.softmax(
+                self.attention(features),
+                dim=1,
+            )
+
+            pooled = torch.sum(
+                features * weights,
+                dim=1,
+            )
+
+            embedding = F.normalize(
+                self.projection(pooled),
+                dim=1,
+            )
+
+            logits = self.classifier(embedding)
+
+            return logits, embedding
+
+    _audio_classifier_cls = BinaryWav2Vec2Classifier
+    return _audio_classifier_cls
+
+
+def __getattr__(name: str) -> Any:
+    if name == "BinaryWav2Vec2Classifier":
+        return _get_audio_classifier_cls()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -415,9 +430,10 @@ def _make_prediction(
 
 def _load_torch_weights(
     weights_path: Path,
-    device: torch.device,
+    device: Any,
 ) -> dict[str, Any]:
     """Load PyTorch checkpoint with compatibility handling."""
+    import torch
 
     try:
         checkpoint = torch.load(
@@ -485,17 +501,25 @@ def _load_state_dict_compat(
 
 
 def _probabilities_from_output(
-    output: torch.Tensor,
+    output: Any,
     output_type: str = "logits",
 ) -> np.ndarray:
-    """Convert binary model output to two class probabilities."""
+    """Convert binary model output (Tensor or ndarray) to two class probabilities."""
 
-    output = output.detach().float().cpu()
+    if hasattr(output, "detach"):
+        arr = output.detach().float().cpu().numpy()
+    else:
+        arr = np.asarray(output, dtype=np.float32)
 
-    output = output.reshape(-1)
+    arr = arr.reshape(-1)
 
-    if output.numel() == 1:
-        probability_fake = torch.sigmoid(output[0]).item()
+    if arr.size == 1:
+        logit = float(arr[0])
+        if logit >= 0:
+            probability_fake = 1.0 / (1.0 + math.exp(-logit))
+        else:
+            exp_x = math.exp(logit)
+            probability_fake = exp_x / (1.0 + exp_x)
 
         return np.asarray(
             [
@@ -505,25 +529,22 @@ def _probabilities_from_output(
             dtype=np.float32,
         )
 
-    if output.numel() != 2:
+    if arr.size != 2:
         raise ModelUnavailableError(
-            f"Expected binary model output, received shape {output.shape}"
+            f"Expected binary model output, received shape {arr.shape}"
         )
 
     if output_type == "probabilities":
-        probs = output.numpy()
-
         if (
-            np.all(probs >= 0)
-            and np.all(probs <= 1)
-            and np.isclose(probs.sum(), 1.0, atol=1e-3)
+            np.all(arr >= 0)
+            and np.all(arr <= 1)
+            and np.isclose(arr.sum(), 1.0, atol=1e-3)
         ):
-            return probs.astype(np.float32)
+            return arr.astype(np.float32)
 
-    return torch.softmax(
-        output,
-        dim=0,
-    ).numpy().astype(np.float32)
+    shifted = arr - np.max(arr)
+    exp_vals = np.exp(shifted)
+    return (exp_vals / np.sum(exp_vals)).astype(np.float32)
 
 
 # ---------------------------------------------------------------------------
@@ -605,6 +626,9 @@ def _load_image_model() -> dict[str, Any]:
                 f"Image model directory missing: {IMAGE_MODEL_DIR}"
             )
 
+        import torch
+        from transformers import ViTForImageClassification, ViTImageProcessor
+
         device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
         )
@@ -685,6 +709,9 @@ def _load_audio_model() -> dict[str, Any]:
                 "Audio config is missing wav2vec2_config"
             )
 
+        import torch
+        from transformers import Wav2Vec2Config
+
         device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
         )
@@ -694,7 +721,8 @@ def _load_audio_model() -> dict[str, Any]:
                 **cfg["wav2vec2_config"]
             )
 
-            model = BinaryWav2Vec2Classifier(
+            audio_cls = _get_audio_classifier_cls()
+            model = audio_cls(
                 backbone_config=backbone_cfg,
                 embedding_dim=int(
                     cfg.get("embedding_dim", 64)
@@ -840,37 +868,67 @@ def _load_video_model() -> dict[str, Any]:
 # Model preload and status
 # ---------------------------------------------------------------------------
 
+_MODEL_LOADERS = {
+    "news": _load_news_model,
+    "image": _load_image_model,
+    "audio": _load_audio_model,
+    "video": _load_video_model,
+}
+
+
+def preload_models(
+    model_names: Optional[Any] = None,
+) -> dict[str, bool]:
+    """Preload a requested subset of models safely without aborting startup."""
+
+    if model_names is None:
+        return {}
+
+    if isinstance(model_names, str):
+        requested = [
+            item.strip().lower()
+            for item in model_names.split(",")
+            if item.strip()
+        ]
+    else:
+        requested = [
+            str(item).strip().lower()
+            for item in model_names
+            if str(item).strip()
+        ]
+
+    status: dict[str, bool] = {}
+
+    for name in requested:
+        loader = _MODEL_LOADERS.get(name)
+        if loader is None:
+            logger.warning(
+                "Ignoring unknown model name in PRELOAD_MODELS: %s",
+                name,
+            )
+            continue
+
+        logger.info("Preloading %s ML model during startup...", name)
+        try:
+            loader()
+            status[name] = True
+            logger.info("Preloaded %s ML model successfully.", name)
+
+        except Exception as exc:
+            _model_errors[name] = str(exc)
+            status[name] = False
+            logger.exception("Failed to preload %s ML model", name)
+
+    return status
+
+
 def load_all_models() -> dict[str, bool]:
     """Explicitly preload all models.
 
     Do not call automatically during startup on memory-limited hosting.
     """
 
-    loaders = {
-        "news": _load_news_model,
-        "image": _load_image_model,
-        "audio": _load_audio_model,
-        "video": _load_video_model,
-    }
-
-    status: dict[str, bool] = {}
-
-    for name, loader in loaders.items():
-
-        try:
-            loader()
-            status[name] = True
-
-        except Exception as exc:
-            _model_errors[name] = str(exc)
-            status[name] = False
-
-            logger.exception(
-                "Failed to load %s model",
-                name,
-            )
-
-    return status
+    return preload_models(tuple(_MODEL_LOADERS.keys()))
 
 
 def get_model_status() -> dict[str, dict[str, Any]]:
@@ -1057,6 +1115,8 @@ def predict_image(
             "Uploaded image file is empty"
         )
 
+    from PIL import Image, UnidentifiedImageError
+
     try:
         with Image.open(
             io.BytesIO(image_data)
@@ -1089,6 +1149,8 @@ def predict_image(
         raise ModelUnavailableError(
             "Image model could not be loaded"
         ) from exc
+
+    import torch
 
     try:
         inputs = bundle["processor"](
@@ -1157,13 +1219,16 @@ def _decode_audio_bytes(
     audio_data: bytes,
     target_sr: int,
     suffix: str = ".wav",
-) -> torch.Tensor:
+) -> Any:
     """Decode audio, convert to mono, and resample."""
 
     if not audio_data:
         raise CorruptMediaError(
             "Uploaded audio file is empty"
         )
+
+    import soundfile as sf
+    import torch
 
     waveform: Optional[torch.Tensor] = None
     sr: Optional[int] = None
@@ -1199,6 +1264,8 @@ def _decode_audio_bytes(
                 tmp_path = Path(tmp_file.name)
 
             try:
+                import torchaudio
+
                 waveform, sr = torchaudio.load(
                     str(tmp_path)
                 )
@@ -1206,6 +1273,7 @@ def _decode_audio_bytes(
                 waveform = waveform.float()
 
             except Exception:
+                import librosa
 
                 y, sr = librosa.load(
                     str(tmp_path),
@@ -1274,6 +1342,8 @@ def _decode_audio_bytes(
     if sr != target_sr:
 
         try:
+            import torchaudio
+
             waveform = torchaudio.functional.resample(
                 waveform,
                 sr,
@@ -1281,6 +1351,7 @@ def _decode_audio_bytes(
             )
 
         except Exception:
+            import librosa
 
             y = waveform.squeeze(0).numpy()
 
@@ -1379,6 +1450,8 @@ def predict_audio(
         bundle["device"]
     )
 
+    import torch
+
     try:
         with torch.inference_mode():
 
@@ -1440,6 +1513,7 @@ def _extract_video_frames_from_bytes(
             "Invalid video frame configuration"
         )
 
+    cv2 = _get_cv2()
     tmp_path: Optional[Path] = None
 
     try:
@@ -1632,9 +1706,7 @@ def predict_video(
             )
 
             probs = _probabilities_from_output(
-                torch.from_numpy(
-                    np.array(output, dtype=np.float32, copy=True)
-                ),
+                np.array(output, dtype=np.float32, copy=True),
                 bundle.get("output_type", "logits"),
             )
 

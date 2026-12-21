@@ -104,3 +104,54 @@ def test_evaluation_results_artifact_integrity():
         assert 0.0 <= metrics["false_positive_rate"] <= 1.0
         assert 0.0 <= metrics["false_negative_rate"] <= 1.0
         assert len(metrics["confusion_matrix"]) == 2
+
+
+def test_news_prediction_does_not_import_heavy_media_libraries():
+    script = (
+        "import json, sys; "
+        "from app.services import model_service; "
+        "pred = model_service.predict_news(title='Federal Reserve policy update', content='The central bank held interest rates steady following Thursday meeting.'); "
+        "heavy = {m: (m in sys.modules) for m in ('torch', 'torchaudio', 'librosa', 'soundfile', 'cv2', 'transformers', 'tensorflow')}; "
+        "print(json.dumps({'result': pred['result'], 'heavy': heavy}))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(BACKEND_DIR),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert payload["result"] in {"REAL", "FAKE"}
+    assert all(loaded is False for loaded in payload["heavy"].values()), payload["heavy"]
+
+
+def test_preload_models_news_only_via_fastapi_lifespan():
+    script = "\n".join(
+        [
+            "import json, os, sys",
+            "os.environ['PRELOAD_MODELS'] = 'news,unknown_ignored'",
+            "from fastapi.testclient import TestClient",
+            "from app.main import app",
+            "with TestClient(app) as client:",
+            "    resp = client.get('/api/health')",
+            "    print(json.dumps({'status_code': resp.status_code, 'body': resp.json(), 'torch_loaded': 'torch' in sys.modules}))",
+        ]
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(BACKEND_DIR),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert payload["status_code"] == 200
+    assert payload["body"]["models_loaded"] == {
+        "news": True,
+        "image": False,
+        "audio": False,
+        "video": False,
+    }
+    assert payload["body"]["all_models_ready"] is False
+    assert payload["torch_loaded"] is False

@@ -34,6 +34,16 @@ def _read_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _read_preload_models() -> tuple[str, ...]:
+    raw = _clean_env("PRELOAD_MODELS")
+    seen: list[str] = []
+    for item in raw.split(","):
+        name = item.strip().lower()
+        if name and name not in seen:
+            seen.append(name)
+    return tuple(seen)
+
+
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
 DEBUG = _read_bool("DEBUG", ENVIRONMENT != "production")
 ENABLE_API_DOCS = _read_bool("ENABLE_API_DOCS", ENVIRONMENT != "production")
@@ -67,6 +77,7 @@ HF_TOKEN = (_clean_env("HF_TOKEN") or _clean_env("HUGGING_FACE_HUB_TOKEN")) or N
 SUPABASE_MODELS_BUCKET = _clean_env("SUPABASE_MODELS_BUCKET") or None
 SUPABASE_MODELS_PREFIX = _clean_env("SUPABASE_MODELS_PREFIX").strip("/")
 AUTO_DOWNLOAD_MODELS = _read_bool("AUTO_DOWNLOAD_MODELS", True)
+PRELOAD_MODELS = _read_preload_models()
 MODEL_DOWNLOAD_MAX_RETRIES = max(1, int(os.getenv("MODEL_DOWNLOAD_MAX_RETRIES", "3")))
 MODEL_DOWNLOAD_RETRY_DELAY = max(0.0, float(os.getenv("MODEL_DOWNLOAD_RETRY_DELAY", "2.0")))
 

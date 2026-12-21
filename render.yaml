@@ -30,6 +30,8 @@ services:
         value: huggingface
       - key: AUTO_DOWNLOAD_MODELS
         value: "true"
+      - key: PRELOAD_MODELS
+        value: news
       - key: HF_MODEL_REVISION
         value: main
       - key: HF_MODEL_REPO_ID
