@@ -42,11 +42,42 @@ def _sync_user_profile_cached(uid: str, name: Optional[str], email: Optional[str
 
 
 def _verify_id_token(id_token: str, *, force_profile_sync: bool = False) -> dict[str, Any]:
-    initialize_firebase()
+    token = (id_token or "").strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Firebase bearer token is required")
+
+    app = initialize_firebase()
     try:
-        claims = auth.verify_id_token(id_token, check_revoked=True, clock_skew_seconds=10)
-    except (auth.InvalidIdTokenError, auth.ExpiredIdTokenError, auth.RevokedIdTokenError) as exc:
+        claims = auth.verify_id_token(token, check_revoked=True, clock_skew_seconds=10)
+    except auth.ExpiredIdTokenError as exc:
+        logger.warning("Firebase ID token rejected: token expired")
         raise HTTPException(status_code=401, detail="Invalid or expired Firebase ID token") from exc
+    except auth.RevokedIdTokenError as exc:
+        logger.warning("Firebase ID token rejected: token revoked")
+        raise HTTPException(status_code=401, detail="Invalid or expired Firebase ID token") from exc
+    except auth.UserDisabledError as exc:
+        logger.warning("Firebase ID token rejected: user account disabled")
+        raise HTTPException(status_code=401, detail="Firebase user account is disabled") from exc
+    except auth.InvalidIdTokenError as exc:
+        err_lower = str(exc).lower()
+        if "audience" in err_lower or "issuer" in err_lower:
+            logger.warning(
+                "Firebase ID token rejected: project mismatch (backend project_id=%s)",
+                getattr(app, "project_id", None),
+            )
+        else:
+            logger.warning("Firebase ID token rejected: invalid token (%s)", type(exc).__name__)
+        raise HTTPException(status_code=401, detail="Invalid or expired Firebase ID token") from exc
+    except ValueError as exc:
+        if "project id" in str(exc).lower():
+            logger.error("Firebase verification misconfigured: missing project ID")
+            raise HTTPException(
+                status_code=503,
+                detail="Firebase authentication is not properly configured on the server",
+            ) from exc
+        logger.warning("Firebase ID token rejected: malformed token input")
+        raise HTTPException(status_code=401, detail="Invalid or expired Firebase ID token") from exc
+
     if claims.get("uid"):
         _sync_user_profile_cached(claims["uid"], claims.get("name"), claims.get("email"), force=force_profile_sync)
     return claims
@@ -55,7 +86,11 @@ def _verify_id_token(id_token: str, *, force_profile_sync: bool = False) -> dict
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> dict[str, Any]:
-    if credentials is None or credentials.scheme.lower() != "bearer":
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not (credentials.credentials or "").strip()
+    ):
         raise HTTPException(status_code=401, detail="Firebase bearer token is required")
 
     claims = await run_in_threadpool(_verify_id_token, credentials.credentials)

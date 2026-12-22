@@ -48,8 +48,16 @@ ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
 DEBUG = _read_bool("DEBUG", ENVIRONMENT != "production")
 ENABLE_API_DOCS = _read_bool("ENABLE_API_DOCS", ENVIRONMENT != "production")
 
-FIREBASE_PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID")
-FIREBASE_SERVICE_ACCOUNT_JSON = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip() or None
+FIREBASE_PROJECT_ID = _clean_env("FIREBASE_PROJECT_ID") or None
+_raw_firebase_sa = os.getenv("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
+if (
+    len(_raw_firebase_sa) >= 2
+    and _raw_firebase_sa[0] == _raw_firebase_sa[-1]
+    and _raw_firebase_sa[0] in {"'", '"'}
+    and not _raw_firebase_sa.startswith('{"')
+):
+    _raw_firebase_sa = _raw_firebase_sa[1:-1].strip()
+FIREBASE_SERVICE_ACCOUNT_JSON = _raw_firebase_sa or None
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY")

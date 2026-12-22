@@ -148,3 +148,55 @@ Configured via root `render.yaml` and `backend/.python-version` (`3.11.11`):
 ### Troubleshooting
 - **`ModuleNotFoundError` / global `cv2.pyd` Access Denied:** Always activate `backend\.venv\Scripts\Activate.ps1` before running `python` or `pip` so you never overwrite global system Python packages.
 - **Cloud Firestore `403 SERVICE_DISABLED`:** Enable Cloud Firestore API in Google Cloud Console if you want Firestore secondary history mirroring; Supabase persistence works independently.
+- **`401 Invalid or expired Firebase ID token` on Render:** Ensure `FIREBASE_PROJECT_ID` (`ai-fake-detection-a56a1`) and `FIREBASE_SERVICE_ACCOUNT_JSON` on Render belong to the **same Firebase project** as `frontend/src/firebase.js`, and never pass placeholder strings in `Authorization: Bearer ...`.
+
+---
+
+## 8. Safe PowerShell Testing with a Real Firebase ID Token
+
+Never hardcode real tokens or private keys in source files. To test `/api/auth/verify` and `/api/detect/news` from PowerShell using your own Firebase user account:
+
+1. **Option A — Browser (via logged-in Frontend):**
+   - Sign in on the React frontend, or check the `Test Token with FastAPI` button on `/profile`.
+   - From browser DevTools (`Network` tab on any `/api/detect/*` or `/api/auth/verify` request), copy the `Bearer ...` token from `Authorization` request header into a temporary shell variable `$ID_TOKEN`.
+
+2. **Option B — Firebase Auth REST API (PowerShell):**
+   ```powershell
+   $FIREBASE_WEB_API_KEY = "<your-firebase-web-api-key>"
+   $cred = @{
+     email = "<your-test-user-email>"
+     password = "<your-test-user-password>"
+     returnSecureToken = $true
+   } | ConvertTo-Json
+
+   $signIn = Invoke-RestMethod `
+     -Method Post `
+     -Uri "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$FIREBASE_WEB_API_KEY" `
+     -ContentType "application/json" `
+     -Body $cred
+
+   $ID_TOKEN = $signIn.idToken
+   ```
+
+3. **Verify token and call `/api/detect/news`:**
+   ```powershell
+   $API_BASE = "https://ai-fake-news-deepfake-backend-5it1.onrender.com" # or http://127.0.0.1:8000
+
+   # 1. Verify ID token
+   Invoke-RestMethod `
+     -Method Post `
+     -Uri "$API_BASE/api/auth/verify" `
+     -ContentType "application/json" `
+     -Body (@{ id_token = $ID_TOKEN } | ConvertTo-Json)
+
+   # 2. Run authenticated News detection
+   Invoke-RestMethod `
+     -Method Post `
+     -Uri "$API_BASE/api/detect/news" `
+     -Headers @{ Authorization = "Bearer $ID_TOKEN" } `
+     -ContentType "application/json" `
+     -Body (@{
+       title = "Scientists discover a new planet"
+       content = "Researchers announce a new discovery and are conducting further studies to verify the findings."
+     } | ConvertTo-Json)
+   ```

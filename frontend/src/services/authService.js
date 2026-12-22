@@ -60,12 +60,19 @@ export async function registerUser(name, email, password) {
     try {
       await verifyBackendToken(token);
     } catch (syncError) {
+      if (syncError?.status === 401 || syncError?.status === 403) {
+        await signOut(auth).catch(() => {});
+        throw syncError;
+      }
       console.warn("Backend user profile sync warning:", syncError.message);
       // Non-blocking for registration if backend is momentarily unreachable
     }
 
     return userCredential.user;
   } catch (error) {
+    if (error?.status === 401 || error?.status === 403) {
+      throw error;
+    }
     throw new Error(formatFirebaseError(error));
   }
 }
@@ -81,10 +88,17 @@ export async function loginUser(email, password) {
       const token = await userCredential.user.getIdToken();
       await verifyBackendToken(token);
     } catch (syncError) {
+      if (syncError?.status === 401 || syncError?.status === 403) {
+        await signOut(auth).catch(() => {});
+        throw syncError;
+      }
       console.warn("Backend auth verification warning:", syncError.message);
     }
     return userCredential.user;
   } catch (error) {
+    if (error?.status === 401 || error?.status === 403) {
+      throw error;
+    }
     throw new Error(formatFirebaseError(error));
   }
 }
@@ -101,7 +115,10 @@ export function getCurrentUser() {
   return auth.currentUser;
 }
 
-export async function getIdToken() {
+export async function getIdToken(forceRefresh = false) {
+  if (typeof auth.authStateReady === "function") {
+    await auth.authStateReady();
+  }
   if (!auth.currentUser) return null;
-  return await auth.currentUser.getIdToken();
+  return await auth.currentUser.getIdToken(forceRefresh);
 }

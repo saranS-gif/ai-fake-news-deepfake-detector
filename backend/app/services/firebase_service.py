@@ -1,5 +1,8 @@
 """Firebase Admin initialization and REST-based Firestore detection history persistence."""
 
+from __future__ import annotations
+
+import base64
 from datetime import datetime, timezone
 import json
 import logging
@@ -25,6 +28,24 @@ FIRESTORE_COLLECTION = "detection_history"
 _FIRESTORE_SCOPE = ["https://www.googleapis.com/auth/datastore"]
 
 
+def _parse_service_account_json(raw_value: str) -> dict[str, Any]:
+    """Parse raw JSON or base64-encoded Firebase service account JSON safely."""
+    text = raw_value.strip()
+    try:
+        info = json.loads(text)
+    except json.JSONDecodeError:
+        decoded = base64.b64decode(text, validate=True).decode("utf-8")
+        info = json.loads(decoded)
+
+    if not isinstance(info, dict):
+        raise ValueError("Firebase service account payload must be a JSON object")
+
+    private_key = info.get("private_key")
+    if isinstance(private_key, str) and "\\n" in private_key:
+        info["private_key"] = private_key.replace("\\n", "\n")
+    return info
+
+
 def initialize_firebase() -> firebase_admin.App:
     """Initialize Firebase once, using application-default or configured credentials."""
     try:
@@ -40,26 +61,44 @@ def initialize_firebase() -> firebase_admin.App:
             if FIREBASE_PROJECT_ID:
                 options["projectId"] = FIREBASE_PROJECT_ID
 
+            cred_source = "application-default/none"
             if FIREBASE_SERVICE_ACCOUNT_JSON:
                 try:
-                    service_account_info = json.loads(FIREBASE_SERVICE_ACCOUNT_JSON)
-                    private_key = service_account_info.get("private_key")
-                    if isinstance(private_key, str) and "\\n" in private_key:
-                        service_account_info["private_key"] = private_key.replace("\\n", "\n")
+                    service_account_info = _parse_service_account_json(FIREBASE_SERVICE_ACCOUNT_JSON)
+                    sa_project_id = str(service_account_info.get("project_id") or "").strip() or None
+                    if FIREBASE_PROJECT_ID and sa_project_id and FIREBASE_PROJECT_ID != sa_project_id:
+                        logger.error(
+                            "Firebase configuration mismatch: FIREBASE_PROJECT_ID (%s) differs from service account project_id (%s).",
+                            FIREBASE_PROJECT_ID,
+                            sa_project_id,
+                        )
+                    if not options.get("projectId") and sa_project_id:
+                        options["projectId"] = sa_project_id
                     credential = credentials.Certificate(service_account_info)
+                    cred_source = "FIREBASE_SERVICE_ACCOUNT_JSON"
                 except Exception as exc:
                     raise RuntimeError("Invalid FIREBASE_SERVICE_ACCOUNT_JSON configuration") from exc
             else:
                 credential_path = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
                 if credential_path and os.path.exists(credential_path):
                     credential = credentials.Certificate(credential_path)
+                    cred_source = "GOOGLE_APPLICATION_CREDENTIALS"
                 elif DEFAULT_SERVICE_ACCOUNT.exists():
                     credential = credentials.Certificate(str(DEFAULT_SERVICE_ACCOUNT))
+                    cred_source = DEFAULT_SERVICE_ACCOUNT.name
                 elif ALTERNATIVE_KEY_FILE.exists():
                     credential = credentials.Certificate(str(ALTERNATIVE_KEY_FILE))
+                    cred_source = ALTERNATIVE_KEY_FILE.name
                 else:
                     credential = None
-            return firebase_admin.initialize_app(credential, options or None)
+
+            app = firebase_admin.initialize_app(credential, options or None)
+            logger.info(
+                "Initialized Firebase Admin SDK (project_id=%s, credential=%s)",
+                getattr(app, "project_id", None) or options.get("projectId"),
+                cred_source,
+            )
+            return app
 
 
 def _get_firestore_session() -> tuple[AuthorizedSession, str]:

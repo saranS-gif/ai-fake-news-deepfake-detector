@@ -7,14 +7,34 @@ const api = axios.create({
   timeout: 120000,
 });
 
+function setAuthorizationHeader(config, token) {
+  if (!config || !token) return;
+  if (!config.headers) {
+    config.headers = {};
+  }
+  if (typeof config.headers.set === "function") {
+    config.headers.set("Authorization", `Bearer ${token}`);
+  } else {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+}
+
+async function waitForAuthReady() {
+  if (typeof auth.authStateReady === "function") {
+    await auth.authStateReady();
+  }
+}
+
 api.interceptors.request.use(
   async (config) => {
     try {
-      if (auth.currentUser) {
-        const token = await auth.currentUser.getIdToken();
-        if (token) {
-          config.headers = config.headers || {};
-          config.headers.Authorization = `Bearer ${token}`;
+      if (!config._retriedWithFreshToken) {
+        await waitForAuthReady();
+        if (auth.currentUser) {
+          const token = await auth.currentUser.getIdToken();
+          if (token) {
+            setAuthorizationHeader(config, token);
+          }
         }
       }
     } catch {
@@ -23,8 +43,13 @@ api.interceptors.request.use(
 
     // Never manually override Content-Type for FormData so the browser supplies the boundary
     if (config.data instanceof FormData && config.headers) {
-      delete config.headers["Content-Type"];
-      delete config.headers["content-type"];
+      if (typeof config.headers.delete === "function") {
+        config.headers.delete("Content-Type");
+        config.headers.delete("content-type");
+      } else {
+        delete config.headers["Content-Type"];
+        delete config.headers["content-type"];
+      }
     }
 
     return config;
@@ -41,19 +66,20 @@ api.interceptors.response.use(
     if (
       error.response?.status === 401 &&
       originalConfig &&
-      !originalConfig._retriedWithFreshToken &&
-      auth.currentUser
+      !originalConfig._retriedWithFreshToken
     ) {
-      originalConfig._retriedWithFreshToken = true;
-      try {
-        const freshToken = await auth.currentUser.getIdToken(true);
-        if (freshToken) {
-          originalConfig.headers = originalConfig.headers || {};
-          originalConfig.headers.Authorization = `Bearer ${freshToken}`;
-          return await api.request(originalConfig);
+      await waitForAuthReady().catch(() => {});
+      if (auth.currentUser) {
+        originalConfig._retriedWithFreshToken = true;
+        try {
+          const freshToken = await auth.currentUser.getIdToken(true);
+          if (freshToken) {
+            setAuthorizationHeader(originalConfig, freshToken);
+            return await api.request(originalConfig);
+          }
+        } catch {
+          // Fall through to standard 401 error message
         }
-      } catch {
-        // Fall through to standard 401 error message
       }
     }
 
