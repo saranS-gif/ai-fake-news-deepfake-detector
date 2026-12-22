@@ -182,3 +182,19 @@ The frontend strictly interfaces with the following FastAPI endpoints:
    - The platform avoids unrealistic "100% accurate" or "guaranteed" labels. Confidence is presented as a probabilistic score (e.g. 91%).
 4. **Resilient Error Handling**:
    - Handles network downtime, 400, 401, 403, 404, 413 (file too large), and 500 cleanly with dismissible alerts.
+
+---
+
+## 9. Vercel Production Deployment
+
+`frontend/vercel.json` configures Vite build settings and React Router SPA rewrites (`/(.*) -> /index.html`).
+
+- **Root Directory**: `frontend`
+- **Framework Preset**: `Vite`
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- **Environment Variable**:
+  - `VITE_API_BASE_URL=https://ai-fake-news-deepfake-backend-5it1.onrender.com`
+- **Post-Deploy Checklist**:
+  1. Add your deployed Vercel URL (`https://<your-project>.vercel.app`) to Render's `CORS_ORIGINS` environment variable (and optionally `CORS_ORIGIN_REGEX` for preview URLs).
+  2. Add `<your-project>.vercel.app` to Firebase Console -> **Authentication -> Settings -> Authorized domains**.

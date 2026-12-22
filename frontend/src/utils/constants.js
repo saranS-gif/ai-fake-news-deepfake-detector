@@ -1,13 +1,14 @@
 const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim();
+const DEFAULT_PROD_API_BASE_URL = "https://ai-fake-news-deepfake-backend-5it1.onrender.com";
 
 if (import.meta.env.PROD && !rawApiBaseUrl) {
-  console.error(
-    "VITE_API_BASE_URL is missing in production. Configure it in Vercel Environment Variables."
+  console.warn(
+    `VITE_API_BASE_URL is not set; defaulting to ${DEFAULT_PROD_API_BASE_URL}. Configure VITE_API_BASE_URL in Vercel Environment Variables.`
   );
 }
 
 export const API_BASE_URL = (
-  rawApiBaseUrl || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "")
+  rawApiBaseUrl || (import.meta.env.DEV ? "http://127.0.0.1:8000" : DEFAULT_PROD_API_BASE_URL)
 ).replace(/\/+$/, "");
 
 export const DETECTION_TYPES = {
