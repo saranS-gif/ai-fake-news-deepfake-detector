@@ -155,3 +155,133 @@ def test_preload_models_news_only_via_fastapi_lifespan():
     }
     assert payload["body"]["all_models_ready"] is False
     assert payload["torch_loaded"] is False
+
+
+def test_low_memory_container_detection(tmp_path: Path, monkeypatch):
+    from app import config
+
+    mem_low = tmp_path / "memory.max"
+    mem_low.write_text(str(512 * 1024 * 1024), encoding="utf-8")
+    assert config._detect_low_memory_container(cgroup_paths=(mem_low,)) is True
+
+    mem_standard = tmp_path / "memory_std.max"
+    mem_standard.write_text(str(2048 * 1024 * 1024), encoding="utf-8")
+    assert config._detect_low_memory_container(cgroup_paths=(mem_standard,)) is False
+
+    mem_max = tmp_path / "memory_unlimited.max"
+    mem_max.write_text("max\n", encoding="utf-8")
+    assert config._detect_low_memory_container(cgroup_paths=(mem_max,)) is False
+
+    monkeypatch.setenv("ALLOW_HEAVY_MODELS", "false")
+    assert config._read_allow_heavy_models() is False
+    monkeypatch.setenv("ALLOW_HEAVY_MODELS", "true")
+    assert config._read_allow_heavy_models() is True
+
+
+def test_heavy_models_return_503_with_cors_while_news_keeps_working():
+    script = "\n".join(
+        [
+            "import json, os, sys",
+            "os.environ['ALLOW_HEAVY_MODELS'] = 'false'",
+            "os.environ['CORS_ORIGINS'] = 'https://ai-fake-news-deepfake-detector.vercel.app'",
+            "from fastapi.testclient import TestClient",
+            "from app.api import auth_routes, text_routes",
+            "from app.main import app",
+            "app.dependency_overrides[auth_routes.get_current_user] = lambda: {'uid': 'u1', 'email': 'u@example.com'}",
+            "text_routes.save_detection_result = lambda p: {**p, 'result_id': '1'}",
+            "text_routes.save_detection_history_firestore = lambda **kw: None",
+            "origin = 'https://ai-fake-news-deepfake-detector.vercel.app'",
+            "with TestClient(app) as client:",
+            "    opt = client.options('/api/detect/audio', headers={'Origin': origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization'})",
+            "    news = client.post('/api/detect/news', headers={'Origin': origin}, json={'title': 'Federal Reserve update', 'content': 'The central bank held interest rates steady following Thursday meeting.'})",
+            "    aud = client.post('/api/detect/audio', headers={'Origin': origin}, files={'file': ('a.wav', b'RIFF0000WAVE', 'audio/wav')})",
+            "    img = client.post('/api/detect/image', headers={'Origin': origin}, files={'file': ('i.jpg', b'\\xff\\xd8\\xff\\xe0', 'image/jpeg')})",
+            "    vid = client.post('/api/detect/video', headers={'Origin': origin}, files={'file': ('v.mp4', b'ftypmp42', 'video/mp4')})",
+            "print(json.dumps({",
+            "    'opt': (opt.status_code, opt.headers.get('access-control-allow-origin')),",
+            "    'news': (news.status_code, news.headers.get('access-control-allow-origin'), news.json().get('prediction')),",
+            "    'aud': (aud.status_code, aud.headers.get('access-control-allow-origin'), aud.json()),",
+            "    'img': (img.status_code, img.headers.get('access-control-allow-origin'), img.json()),",
+            "    'vid': (vid.status_code, vid.headers.get('access-control-allow-origin'), vid.json()),",
+            "    'torch_loaded': 'torch' in sys.modules,",
+            "    'tf_loaded': 'tensorflow' in sys.modules,",
+            "}))",
+        ]
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(BACKEND_DIR),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    data = json.loads(proc.stdout.strip().splitlines()[-1])
+    origin = "https://ai-fake-news-deepfake-detector.vercel.app"
+    assert data["opt"] == [200, origin]
+    assert data["news"][0] == 200 and data["news"][1] == origin and data["news"][2] in {"REAL", "FAKE"}
+    for key in ("aud", "img", "vid"):
+        status_code, acao, body = data[key]
+        assert status_code == 503
+        assert acao == origin
+        assert body["success"] is False
+        assert "512 mb render free" in body["error"].lower()
+    assert data["torch_loaded"] is False
+    assert data["tf_loaded"] is False
+
+
+def test_outer_cors_headers_preserved_on_unexpected_500_and_401():
+    script = "\n".join(
+        [
+            "import asyncio, json, os",
+            "os.environ['ENVIRONMENT'] = 'production'",
+            "os.environ['DEBUG'] = 'false'",
+            "os.environ['CORS_ORIGINS'] = 'https://ai-fake-news-deepfake-detector.vercel.app'",
+            "from fastapi.testclient import TestClient",
+            "from app.api import auth_routes",
+            "from app.main import app",
+            "origin = 'https://ai-fake-news-deepfake-detector.vercel.app'",
+            "with TestClient(app) as client:",
+            "    unauth = client.post('/api/detect/audio', headers={'Origin': origin}, files={'file': ('a.wav', b'1234', 'audio/wav')})",
+            "async def send_500(req_origin):",
+            "    msgs = []",
+            "    scope = {",
+            "        'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1',",
+            "        'method': 'POST', 'scheme': 'https', 'path': '/api/detect/audio', 'raw_path': b'/api/detect/audio',",
+            "        'query_string': b'', 'headers': [(b'origin', req_origin.encode()), (b'authorization', b'Bearer tok')],",
+            "        'client': ('127.0.0.1', 12345), 'server': ('testserver', 80),",
+            "    }",
+            "    async def receive(): return {'type': 'http.request', 'body': b'', 'more_body': False}",
+            "    async def send(m): msgs.append(m)",
+            "    try:",
+            "        await app(scope, receive, send)",
+            "    except RuntimeError:",
+            "        pass",
+            "    start = next(m for m in msgs if m['type'] == 'http.response.start')",
+            "    body = b''.join(m.get('body', b'') for m in msgs if m['type'] == 'http.response.body').decode()",
+            "    hdrs = {k.decode().lower(): v.decode() for k, v in start['headers']}",
+            "    return start['status'], hdrs.get('access-control-allow-origin'), body",
+            "auth_routes._verify_id_token = lambda *a, **kw: (_ for _ in ()).throw(RuntimeError('boom'))",
+            "allowed_500 = asyncio.run(send_500(origin))",
+            "blocked_500 = asyncio.run(send_500('https://evil.example.com'))",
+            "print(json.dumps({",
+            "    'unauth': (unauth.status_code, unauth.headers.get('access-control-allow-origin')),",
+            "    'allowed_500': allowed_500,",
+            "    'blocked_500': blocked_500,",
+            "}))",
+        ]
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(BACKEND_DIR),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    data = json.loads(proc.stdout.strip().splitlines()[-1])
+    origin = "https://ai-fake-news-deepfake-detector.vercel.app"
+    assert data["unauth"] == [401, origin]
+    assert data["allowed_500"][0] == 500
+    assert data["allowed_500"][1] == origin
+    assert json.loads(data["allowed_500"][2]) == {"success": False, "error": "Internal server error"}
+    assert data["blocked_500"][0] == 500
+    assert data["blocked_500"][1] is None

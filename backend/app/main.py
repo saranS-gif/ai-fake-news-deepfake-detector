@@ -66,7 +66,22 @@ async def lifespan(app: FastAPI):
     )
 
 
-app = FastAPI(
+class OuterCORSFastAPI(FastAPI):
+    """FastAPI app that wraps CORSMiddleware outside ServerErrorMiddleware."""
+
+    def build_middleware_stack(self):
+        app_stack = super().build_middleware_stack()
+        return CORSMiddleware(
+            app=app_stack,
+            allow_origins=list(CORS_ORIGINS),
+            allow_origin_regex=CORS_ORIGIN_REGEX,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+
+
+app = OuterCORSFastAPI(
     title="AI Fake News & Deepfake Detector API",
     debug=DEBUG,
     docs_url="/docs" if ENABLE_API_DOCS else None,
@@ -81,16 +96,6 @@ def home():
     return {
         "message": "AI Fake News & Deepfake Detector Backend"
     }
-
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=list(CORS_ORIGINS),
-    allow_origin_regex=CORS_ORIGIN_REGEX,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 @app.exception_handler(StarletteHTTPException)

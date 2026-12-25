@@ -40,7 +40,7 @@ os.environ.setdefault("USE_TF", "0")
 
 import numpy as np
 
-from app.config import ML_MODELS_DIR
+from app.config import ALLOW_HEAVY_MODELS, ML_MODELS_DIR
 from app.services.model_storage import ensure_model_available
 
 
@@ -285,6 +285,18 @@ _model_errors: dict[str, Optional[str]] = {
 # ---------------------------------------------------------------------------
 # Shared utilities
 # ---------------------------------------------------------------------------
+
+_HEAVY_MODELS = {"image", "audio", "video"}
+
+
+def _ensure_heavy_model_enabled(model_name: str) -> None:
+    """Block heavy multimodal inference cleanly on memory-capped Render Free hosting."""
+    if model_name in _HEAVY_MODELS and not ALLOW_HEAVY_MODELS:
+        raise ModelUnavailableError(
+            f"{model_name.capitalize()} detection is unavailable on the 512 MB Render Free tier; "
+            "News detection remains active. Upgrade hosting memory or set ALLOW_HEAVY_MODELS=true."
+        )
+
 
 def _read_json_config(path: Path) -> dict[str, Any]:
     """Read a model config file safely."""
@@ -612,11 +624,14 @@ def _load_image_model() -> dict[str, Any]:
     if _image_bundle is not None:
         return _image_bundle
 
+    _ensure_heavy_model_enabled("image")
+
     with _load_lock:
 
         if _image_bundle is not None:
             return _image_bundle
 
+        _ensure_heavy_model_enabled("image")
         _ensure_model_artifacts("image")
 
         if not (
@@ -685,11 +700,14 @@ def _load_audio_model() -> dict[str, Any]:
     if _audio_bundle is not None:
         return _audio_bundle
 
+    _ensure_heavy_model_enabled("audio")
+
     with _load_lock:
 
         if _audio_bundle is not None:
             return _audio_bundle
 
+        _ensure_heavy_model_enabled("audio")
         _ensure_model_artifacts("audio")
 
         if (
@@ -793,11 +811,14 @@ def _load_video_model() -> dict[str, Any]:
     if _video_bundle is not None:
         return _video_bundle
 
+    _ensure_heavy_model_enabled("video")
+
     with _load_lock:
 
         if _video_bundle is not None:
             return _video_bundle
 
+        _ensure_heavy_model_enabled("video")
         _ensure_model_artifacts("video")
 
         if not VIDEO_MODEL_PATH.exists():
@@ -1115,6 +1136,12 @@ def predict_image(
             "Uploaded image file is empty"
         )
 
+    try:
+        _ensure_heavy_model_enabled("image")
+    except ModelUnavailableError as exc:
+        _model_errors["image"] = str(exc)
+        raise
+
     from PIL import Image, UnidentifiedImageError
 
     try:
@@ -1142,6 +1169,10 @@ def predict_image(
 
     try:
         bundle = _load_image_model()
+
+    except ModelUnavailableError as exc:
+        _model_errors["image"] = str(exc)
+        raise
 
     except Exception as exc:
         _model_errors["image"] = str(exc)
@@ -1383,6 +1414,10 @@ def predict_audio(
 
     try:
         bundle = _load_audio_model()
+
+    except ModelUnavailableError as exc:
+        _model_errors["audio"] = str(exc)
+        raise
 
     except Exception as exc:
         _model_errors["audio"] = str(exc)
@@ -1672,6 +1707,10 @@ def predict_video(
 
     try:
         bundle = _load_video_model()
+
+    except ModelUnavailableError as exc:
+        _model_errors["video"] = str(exc)
+        raise
 
     except Exception as exc:
         _model_errors["video"] = str(exc)

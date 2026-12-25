@@ -32,6 +32,8 @@ services:
         value: "true"
       - key: PRELOAD_MODELS
         value: news
+      - key: ALLOW_HEAVY_MODELS
+        value: "false"
       - key: HF_MODEL_REVISION
         value: main
       - key: HF_MODEL_REPO_ID

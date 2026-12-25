@@ -44,6 +44,37 @@ def _read_preload_models() -> tuple[str, ...]:
     return tuple(seen)
 
 
+def _detect_low_memory_container(
+    threshold_bytes: int = 768 * 1024 * 1024,
+    cgroup_paths: tuple[Path, ...] = (
+        Path("/sys/fs/cgroup/memory.max"),
+        Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+    ),
+) -> bool:
+    """Return True when running inside a memory-capped container <= 768 MB (e.g., 512 MB Render Free)."""
+    for path in cgroup_paths:
+        try:
+            raw = path.read_text(encoding="utf-8").strip().lower()
+        except OSError:
+            continue
+        if not raw or raw == "max":
+            continue
+        try:
+            limit = int(raw)
+        except ValueError:
+            continue
+        if 0 < limit <= threshold_bytes:
+            return True
+    return False
+
+
+def _read_allow_heavy_models() -> bool:
+    raw = _clean_env("ALLOW_HEAVY_MODELS")
+    if raw:
+        return raw.lower() in {"1", "true", "yes", "on"}
+    return not _detect_low_memory_container()
+
+
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
 DEBUG = _read_bool("DEBUG", ENVIRONMENT != "production")
 ENABLE_API_DOCS = _read_bool("ENABLE_API_DOCS", ENVIRONMENT != "production")
@@ -86,6 +117,7 @@ SUPABASE_MODELS_BUCKET = _clean_env("SUPABASE_MODELS_BUCKET") or None
 SUPABASE_MODELS_PREFIX = _clean_env("SUPABASE_MODELS_PREFIX").strip("/")
 AUTO_DOWNLOAD_MODELS = _read_bool("AUTO_DOWNLOAD_MODELS", True)
 PRELOAD_MODELS = _read_preload_models()
+ALLOW_HEAVY_MODELS = _read_allow_heavy_models()
 MODEL_DOWNLOAD_MAX_RETRIES = max(1, int(os.getenv("MODEL_DOWNLOAD_MAX_RETRIES", "3")))
 MODEL_DOWNLOAD_RETRY_DELAY = max(0.0, float(os.getenv("MODEL_DOWNLOAD_RETRY_DELAY", "2.0")))
 
